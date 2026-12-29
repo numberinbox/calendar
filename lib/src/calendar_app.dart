@@ -277,8 +277,11 @@ class _CalendarPageState extends State<_CalendarPage> {
           padding: const EdgeInsets.all(8),
           child: SegmentedButton<_Mode>(
             segments: const [
-              ButtonSegment(value: _Mode.upcoming, label: Text('Upcoming')),
-              ButtonSegment(value: _Mode.month, label: Text('Month')),
+              ButtonSegment(
+                value: _Mode.upcoming,
+                label: WholeWord('Upcoming'),
+              ),
+              ButtonSegment(value: _Mode.month, label: WholeWord('Month')),
             ],
             selected: {_mode},
             onSelectionChanged: (selected) => _show(selected.single),

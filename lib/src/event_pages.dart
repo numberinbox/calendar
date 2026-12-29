@@ -209,9 +209,9 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
               SegmentedButton<String>(
                 emptySelectionAllowed: true,
                 segments: const [
-                  ButtonSegment(value: 'accepted', label: Text('Yes')),
-                  ButtonSegment(value: 'tentative', label: Text('Maybe')),
-                  ButtonSegment(value: 'declined', label: Text('No')),
+                  ButtonSegment(value: 'accepted', label: WholeWord('Yes')),
+                  ButtonSegment(value: 'tentative', label: WholeWord('Maybe')),
+                  ButtonSegment(value: 'declined', label: WholeWord('No')),
                 ],
                 selected: {
                   if (const [
@@ -392,26 +392,30 @@ class _EventFormPageState extends State<EventFormPage> {
 
   Widget _when(String label, DateTime value, ValueChanged<DateTime> set) {
     final words = MaterialLocalizations.of(context);
-    return Row(
+    // What does not fit beside the label goes under it, with large text.
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
-        SizedBox(width: 56, child: Text(label)),
-        Expanded(
-          child: Wrap(
-            children: [
-              TextButton(
-                onPressed: () => _pickDate(value, set),
-                child: Text(words.formatMediumDate(value)),
-              ),
-              if (!_allDay)
-                TextButton(
-                  onPressed: () => _pickTime(value, set),
-                  child: Text(
-                    words.formatTimeOfDay(TimeOfDay.fromDateTime(value)),
-                  ),
-                ),
-            ],
-          ),
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: 56),
+          child: Text(label),
         ),
+        TextButton(
+          onPressed: () => _pickDate(value, set),
+          child: Text(words.formatMediumDate(value)),
+        ),
+        if (!_allDay)
+          TextButton(
+            onPressed: () => _pickTime(value, set),
+            child: Text(
+              words.formatTimeOfDay(
+                TimeOfDay.fromDateTime(value),
+                alwaysUse24HourFormat: MediaQuery.alwaysUse24HourFormatOf(
+                  context,
+                ),
+              ),
+            ),
+          ),
       ],
     );
   }
@@ -473,5 +477,18 @@ class _EventFormPageState extends State<EventFormPage> {
           ),
       ],
     ),
+  );
+}
+
+/// A word for a narrow button: smaller rather than broken in two.
+class WholeWord extends StatelessWidget {
+  const WholeWord(this.word, {super.key});
+
+  final String word;
+
+  @override
+  Widget build(BuildContext context) => FittedBox(
+    fit: BoxFit.scaleDown,
+    child: Text(word, maxLines: 1, softWrap: false),
   );
 }
