@@ -1,0 +1,15 @@
+name: numberinbox_calendar
+description: NumberInbox's calendar screens.
+publish_to: none
+version: 0.1.0
+environment:
+  sdk: '>=3.13.0 <4.0.0'
+dependencies:
+  flutter:
+    sdk: flutter
+  # 0.35 needs material_ui, which the mail and chat forks do not use.
+  kalender: 0.34.0
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: any
