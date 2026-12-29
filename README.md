@@ -14,3 +14,7 @@ With Flutter 3.47.9:
 ```bash
 flutter test
 ```
+
+## License
+
+AGPL-3.0, see [LICENSE](LICENSE).
