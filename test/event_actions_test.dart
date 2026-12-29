@@ -335,6 +335,23 @@ void main() {
       expect(find.byTooltip('New event'), findsOneWidget);
     });
 
+    testWidgets('removing an unanswered one answers No first', (tester) async {
+      // The server tells the organizer nothing when such a meeting is removed.
+      put('Sync', mine: false, answer: 'needs-action', hasGuests: true);
+      await show(tester, 'Sync');
+      await tap(tester, button('Remove'));
+      expect(
+        find.text('The organizer will be told you declined.'),
+        findsOneWidget,
+      );
+      await tap(
+        tester,
+        find.descendant(of: inDialog, matching: button('Remove')),
+      );
+      expect(server.answers, [('Sync', 'declined')]);
+      expect(server.deleted, ['Sync']);
+    });
+
     for (final (name, answer, cancelled) in [
       ('one I declined', 'declined', false),
       ('a cancelled one', 'accepted', true),

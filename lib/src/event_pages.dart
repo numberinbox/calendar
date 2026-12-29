@@ -143,10 +143,14 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    final removed = await _send(
-      () => widget.store.delete(entry.seriesId),
-      "Couldn't remove the event. Try again.",
-    );
+    // Removing an unanswered meeting tells its organizer nothing by itself.
+    final unanswered = organizerHears && _answer == 'needs-action';
+    final removed = await _send(() async {
+      if (unanswered) {
+        await widget.store.answer(entry.seriesId, 'declined');
+      }
+      await widget.store.delete(entry.seriesId);
+    }, "Couldn't remove the event. Try again.");
     if (removed && mounted) Navigator.of(context).pop();
   }
 
