@@ -152,14 +152,20 @@ class _CalendarPageState extends State<_CalendarPage> {
 
   void _open(KalenderEvent event) => Navigator.of(context).push(
     MaterialPageRoute<void>(
-      builder: (_) => EventDetailsPage(event: event as AppEvent),
+      builder: (_) => EventDetailsPage(
+        event: event as AppEvent,
+        store: widget.store,
+        onChanged: () {
+          if (mounted) _load();
+        },
+      ),
     ),
   );
 
   Future<void> _add() async {
     final added = await Navigator.of(context).push(
       MaterialPageRoute<bool>(
-        builder: (_) => AddEventPage(
+        builder: (_) => EventFormPage(
           now: widget.now(),
           save:
               ({
@@ -184,12 +190,18 @@ class _CalendarPageState extends State<_CalendarPage> {
   Widget _tile(BuildContext context, KalenderEvent event, {bool time = false}) {
     final colors = Theme.of(context).colorScheme;
     final shown = event as AppEvent;
-    final style = TextStyle(color: colors.onPrimaryContainer);
-    return Container(
+    final gone = shown.notAttending;
+    final style = TextStyle(
+      color: gone == null ? colors.onPrimaryContainer : colors.onSurfaceVariant,
+      decoration: gone == null ? null : TextDecoration.lineThrough,
+    );
+    final tile = Container(
       margin: const EdgeInsets.symmetric(horizontal: 2),
       padding: EdgeInsets.symmetric(horizontal: 6, vertical: time ? 6 : 0),
       decoration: BoxDecoration(
-        color: colors.primaryContainer,
+        color: gone == null
+            ? colors.primaryContainer
+            : colors.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(6),
       ),
       child: Column(
@@ -212,6 +224,7 @@ class _CalendarPageState extends State<_CalendarPage> {
         ],
       ),
     );
+    return gone == null ? tile : Semantics(label: gone, child: tile);
   }
 
   Widget _monthTitle() => ValueListenableBuilder(

@@ -2,20 +2,190 @@ import 'package:flutter/material.dart';
 import 'package:numberinbox_calendar/src/calendar_event.dart';
 import 'package:numberinbox_calendar/src/calendar_store.dart';
 
-class EventDetailsPage extends StatelessWidget {
-  const EventDetailsPage({super.key, required this.event});
+class EventDetailsPage extends StatefulWidget {
+  const EventDetailsPage({
+    super.key,
+    required this.event,
+    required this.store,
+    required this.onChanged,
+  });
 
   final AppEvent event;
+  final CalendarStore store;
+
+  /// Called after the event changed on the server.
+  final VoidCallback onChanged;
+
+  @override
+  State<EventDetailsPage> createState() => _EventDetailsPageState();
+}
+
+class _EventDetailsPageState extends State<EventDetailsPage> {
+  late String? _answer = widget.event.entry.answer;
+  bool _busy = false;
+  String? _problem;
+
+  CalendarEntry get _entry => widget.event.entry;
+
+  Future<void> _edit() async {
+    final entry = _entry;
+    final saved = await Navigator.of(context).push(
+      MaterialPageRoute<bool>(
+        builder: (_) => EventFormPage(
+          now: entry.start.toLocal(),
+          entry: entry,
+          save:
+              ({
+                required title,
+                required start,
+                required end,
+                required allDay,
+                required notes,
+              }) async {
+                final renamed = title != entry.title.trim() ? title : null;
+                final renoted = notes != entry.notes.trim() ? notes : null;
+                final times =
+                    entry.repeats || _sameTimes(entry, start, end, allDay)
+                    ? null
+                    : (start: start, end: end, allDay: allDay);
+                if (renamed == null && renoted == null && times == null) {
+                  return;
+                }
+                await widget.store.update(
+                  entry.seriesId,
+                  title: renamed,
+                  notes: renoted,
+                  times: times,
+                );
+                widget.onChanged();
+              },
+        ),
+      ),
+    );
+    if (saved == true && mounted) Navigator.of(context).pop();
+  }
+
+  static bool _sameTimes(
+    CalendarEntry entry,
+    DateTime start,
+    DateTime end,
+    bool allDay,
+  ) {
+    if (allDay != entry.allDay) return false;
+    return allDay
+        ? DateUtils.isSameDay(start, entry.start) &&
+              DateUtils.isSameDay(end, entry.end)
+        : start.isAtSameMomentAs(entry.start) &&
+              end.isAtSameMomentAs(entry.end);
+  }
+
+  /// Runs one change at a time. False when the server did not take it.
+  Future<bool> _send(Future<void> Function() change, String problem) async {
+    setState(() {
+      _busy = true;
+      _problem = null;
+    });
+    try {
+      await change();
+      widget.onChanged();
+      if (mounted) setState(() => _busy = false);
+      return true;
+    } on CalendarFailure catch (error) {
+      debugPrint('Calendar: change failed: $error');
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _problem = problem;
+        });
+      }
+      return false;
+    }
+  }
+
+  Future<void> _respond(String answer) async {
+    final before = _answer;
+    setState(() => _answer = answer);
+    final sent = await _send(
+      () => widget.store.answer(_entry.seriesId, answer),
+      "Couldn't send your answer. Try again.",
+    );
+    if (!sent && mounted) setState(() => _answer = before);
+  }
+
+  Future<void> _remove() async {
+    final entry = _entry;
+    final verb = entry.mine ? 'Delete' : 'Remove';
+    final what = entry.mine ? 'event' : 'meeting';
+    final organizerHears =
+        !entry.cancelled && _answer != null && _answer != 'declined';
+    final told = entry.mine
+        ? (entry.hasGuests ? 'Guests will be told it is cancelled.' : null)
+        : (organizerHears ? 'The organizer will be told you declined.' : null);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          entry.repeats
+              ? '$verb all repeats of this $what?'
+              : '$verb this $what?',
+        ),
+        content: told == null ? null : Text(told),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: Text(verb),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final removed = await _send(
+      () => widget.store.delete(entry.seriesId),
+      "Couldn't remove the event. Try again.",
+    );
+    if (removed && mounted) Navigator.of(context).pop();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final entry = event.entry;
+    final entry = _entry;
+    final why = entry.cancelled
+        ? 'Cancelled'
+        : _answer == 'declined'
+        ? 'Declined'
+        : null;
     return Scaffold(
-      appBar: AppBar(title: const Text('Event')),
+      appBar: AppBar(
+        title: const Text('Event'),
+        actions: [
+          if (entry.mine) ...[
+            IconButton(
+              tooltip: 'Edit',
+              onPressed: _busy ? null : _edit,
+              icon: const Icon(Icons.edit_outlined),
+            ),
+            IconButton(
+              tooltip: 'Delete',
+              onPressed: _busy ? null : _remove,
+              icon: const Icon(Icons.delete_outline),
+            ),
+          ],
+        ],
+      ),
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Text(event.title, style: Theme.of(context).textTheme.headlineSmall),
+          Text(
+            widget.event.title,
+            style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+              decoration: why == null ? null : TextDecoration.lineThrough,
+            ),
+          ),
+          if (why != null) Text(why),
           const SizedBox(height: 8),
           Text(describeTime(context, entry)),
           if (entry.repeats) const Text('Repeats'),
@@ -27,15 +197,68 @@ class EventDetailsPage extends StatelessWidget {
             const SizedBox(height: 16),
             Text(entry.notes),
           ],
+          if (!entry.mine) ...[
+            const SizedBox(height: 24),
+            if (_answer != null && !entry.cancelled) ...[
+              const Text('Attending?'),
+              const SizedBox(height: 8),
+              SegmentedButton<String>(
+                emptySelectionAllowed: true,
+                segments: const [
+                  ButtonSegment(value: 'accepted', label: Text('Yes')),
+                  ButtonSegment(value: 'tentative', label: Text('Maybe')),
+                  ButtonSegment(value: 'declined', label: Text('No')),
+                ],
+                selected: {
+                  if (const [
+                    'accepted',
+                    'tentative',
+                    'declined',
+                  ].contains(_answer))
+                    _answer!,
+                },
+                onSelectionChanged: _busy
+                    ? null
+                    : (selected) {
+                        // Tapping the answer already given clears it.
+                        if (selected.isNotEmpty) _respond(selected.single);
+                      },
+              ),
+              const SizedBox(height: 8),
+            ],
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                onPressed: _busy ? null : _remove,
+                child: const Text('Remove'),
+              ),
+            ),
+          ],
+          if (_problem case final problem?)
+            Padding(
+              padding: const EdgeInsets.only(top: 16),
+              child: Text(
+                problem,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
         ],
       ),
     );
   }
 }
 
-/// Saves a new event and closes with true.
-class AddEventPage extends StatefulWidget {
-  const AddEventPage({super.key, required this.save, required this.now});
+/// Saves a new event, or changes to [entry], and closes with true.
+class EventFormPage extends StatefulWidget {
+  const EventFormPage({
+    super.key,
+    required this.save,
+    required this.now,
+    this.entry,
+  });
+
+  /// The event being changed; null for a new one.
+  final CalendarEntry? entry;
 
   final Future<void> Function({
     required String title,
@@ -48,22 +271,38 @@ class AddEventPage extends StatefulWidget {
   final DateTime now;
 
   @override
-  State<AddEventPage> createState() => _AddEventPageState();
+  State<EventFormPage> createState() => _EventFormPageState();
 }
 
-class _AddEventPageState extends State<AddEventPage> {
-  final _title = TextEditingController();
-  final _notes = TextEditingController();
-  late DateTime _start = DateTime(
-    widget.now.year,
-    widget.now.month,
-    widget.now.day,
-    widget.now.hour + 1,
-  );
-  late DateTime _end = _start.add(const Duration(hours: 1));
-  bool _allDay = false;
+class _EventFormPageState extends State<EventFormPage> {
+  late final _title = TextEditingController(text: widget.entry?.title);
+  late final _notes = TextEditingController(text: widget.entry?.notes);
+  late DateTime _start;
+  late DateTime _end;
+  late bool _allDay = widget.entry?.allDay ?? false;
   bool _saving = false;
   String? _problem;
+
+  @override
+  void initState() {
+    super.initState();
+    final entry = widget.entry;
+    if (entry == null) {
+      final now = widget.now;
+      _start = DateTime(now.year, now.month, now.day, now.hour + 1);
+      _end = _start.add(const Duration(hours: 1));
+    } else if (entry.allDay) {
+      // Its dates, the last day and not the one after, with times to hand if
+      // it stops lasting all day.
+      final start = entry.start;
+      final end = entry.end;
+      _start = DateTime(start.year, start.month, start.day, 9);
+      _end = DateTime(end.year, end.month, end.day - 1, 10);
+    } else {
+      _start = entry.start.toLocal();
+      _end = entry.end.toLocal();
+    }
+  }
 
   @override
   void dispose() {
@@ -176,7 +415,7 @@ class _AddEventPageState extends State<AddEventPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('New event'),
+      title: Text(widget.entry == null ? 'New event' : 'Edit event'),
       actions: [
         TextButton(
           onPressed: _saving ? null : _save,
@@ -192,14 +431,28 @@ class _AddEventPageState extends State<AddEventPage> {
           textCapitalization: TextCapitalization.sentences,
           decoration: const InputDecoration(labelText: 'Title'),
         ),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('All day'),
-          value: _allDay,
-          onChanged: (value) => setState(() => _allDay = value),
-        ),
-        _when('Start', _start, _setStart),
-        _when('End', _end, _setEnd),
+        if (widget.entry?.repeats ?? false)
+          const Padding(
+            padding: EdgeInsets.symmetric(vertical: 16),
+            child: Text(
+              "The dates and times of a repeating event can't be changed here.",
+            ),
+          )
+        else ...[
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('All day'),
+            value: _allDay,
+            onChanged: (value) => setState(() => _allDay = value),
+          ),
+          _when('Start', _start, _setStart),
+          _when('End', _end, _setEnd),
+        ],
+        if (widget.entry?.hasGuests ?? false)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 16),
+            child: Text('Guests will get the change by email.'),
+          ),
         TextField(
           controller: _notes,
           minLines: 3,

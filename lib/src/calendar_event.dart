@@ -16,6 +16,13 @@ class AppEvent extends KalenderEvent {
 
   String get title => entry.title.isEmpty ? '(No title)' : entry.title;
 
+  /// Why I will not be there, shown crossed out; null when I may be.
+  String? get notAttending => entry.cancelled
+      ? 'Cancelled'
+      : entry.answer == 'declined'
+      ? 'Declined'
+      : null;
+
   /// The same calendar date here as on the server, whatever the time zone.
   static DateTime _date(DateTime date) =>
       DateTime(date.year, date.month, date.day);
@@ -30,11 +37,23 @@ class AppEvent extends KalenderEvent {
       super == other &&
       other.entry.title == entry.title &&
       other.entry.notes == entry.notes &&
-      other.entry.location == entry.location;
+      other.entry.location == entry.location &&
+      other.entry.mine == entry.mine &&
+      other.entry.answer == entry.answer &&
+      other.entry.hasGuests == entry.hasGuests &&
+      other.entry.cancelled == entry.cancelled;
 
   @override
-  int get hashCode =>
-      Object.hash(super.hashCode, entry.title, entry.notes, entry.location);
+  int get hashCode => Object.hash(
+    super.hashCode,
+    entry.title,
+    entry.notes,
+    entry.location,
+    entry.mine,
+    entry.answer,
+    entry.hasGuests,
+    entry.cancelled,
+  );
 }
 
 /// `Tue, Jan 5, 10:00 – 11:00`, or the days of an all-day event.

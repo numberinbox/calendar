@@ -17,6 +17,20 @@ abstract interface class CalendarStore {
     required bool allDay,
     required String notes,
   });
+
+  /// Changes what is given and leaves the rest.
+  Future<void> update(
+    String seriesId, {
+    String? title,
+    String? notes,
+    ({DateTime start, DateTime end, bool allDay})? times,
+  });
+
+  /// Removes an event. Its guests or its organizer are told.
+  Future<void> delete(String seriesId);
+
+  /// My answer to someone else's meeting: `accepted`, `tentative` or `declined`.
+  Future<void> answer(String seriesId, String status);
 }
 
 /// [reason] is written to the log, so it must hold nothing private.
@@ -39,6 +53,11 @@ class CalendarEntry {
     required this.end,
     required this.allDay,
     required this.repeats,
+    required this.seriesId,
+    this.mine = false,
+    this.answer,
+    this.hasGuests = false,
+    this.cancelled = false,
   });
 
   final String id;
@@ -52,4 +71,17 @@ class CalendarEntry {
   final DateTime end;
   final bool allDay;
   final bool repeats;
+
+  /// What a change addresses: the whole series of a repeat, else [id].
+  final String seriesId;
+
+  /// Made in this account, so it can be changed.
+  final bool mine;
+
+  /// My answer, when I am a guest of someone else's meeting.
+  final String? answer;
+
+  /// Others hear about a change or a removal.
+  final bool hasGuests;
+  final bool cancelled;
 }
