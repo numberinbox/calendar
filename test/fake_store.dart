@@ -23,10 +23,14 @@ class FakeStore implements CalendarStore {
     required DateTime end,
     required bool allDay,
     required String notes,
+    required Duration? reminder,
   }) async {
     if (fails) throw const CalendarFailure('overQuota');
-    entries.add(entry(title, start, end, allDay: allDay, notes: notes));
+    entries.add(entry(title, start, end, allDay: allDay, notes: notes, reminder: reminder));
   }
+
+  /// The reminder of each change that asked for one.
+  final reminders = <(String, Duration?)>[];
 
   final updates =
       <
@@ -54,8 +58,10 @@ class FakeStore implements CalendarStore {
     String? title,
     String? notes,
     ({DateTime start, DateTime end, bool allDay})? times,
+    ({Duration? offset})? reminder,
   }) async {
     await _change();
+    if (reminder != null) reminders.add((seriesId, reminder.offset));
     updates.add((seriesId, title, notes, times));
   }
 
@@ -85,6 +91,7 @@ CalendarEntry entry(
   String? answer,
   bool hasGuests = false,
   bool cancelled = false,
+  Duration? reminder,
 }) => CalendarEntry(
   id: title,
   title: title,
@@ -99,4 +106,5 @@ CalendarEntry entry(
   answer: answer,
   hasGuests: hasGuests,
   cancelled: cancelled,
+  reminder: reminder,
 );

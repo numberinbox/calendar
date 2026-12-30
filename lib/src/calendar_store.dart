@@ -16,6 +16,7 @@ abstract interface class CalendarStore {
     required DateTime end,
     required bool allDay,
     required String notes,
+    required Duration? reminder,
   });
 
   /// Changes what is given and leaves the rest.
@@ -24,6 +25,7 @@ abstract interface class CalendarStore {
     String? title,
     String? notes,
     ({DateTime start, DateTime end, bool allDay})? times,
+    ({Duration? offset})? reminder,
   });
 
   /// Removes an event. Its guests or its organizer are told.
@@ -58,6 +60,7 @@ class CalendarEntry {
     this.answer,
     this.hasGuests = false,
     this.cancelled = false,
+    this.reminder,
   });
 
   final String id;
@@ -84,4 +87,8 @@ class CalendarEntry {
   /// Others hear about a change or a removal.
   final bool hasGuests;
   final bool cancelled;
+
+  /// When to remind, counted from [start]: negative is before it. An all-day
+  /// event starts at midnight here.
+  final Duration? reminder;
 }

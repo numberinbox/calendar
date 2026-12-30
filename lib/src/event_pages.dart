@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:numberinbox_calendar/src/calendar_event.dart';
 import 'package:numberinbox_calendar/src/calendar_store.dart';
+import 'package:numberinbox_calendar/src/reminder.dart';
 
 class EventDetailsPage extends StatefulWidget {
   const EventDetailsPage({
@@ -22,6 +23,7 @@ class EventDetailsPage extends StatefulWidget {
 
 class _EventDetailsPageState extends State<EventDetailsPage> {
   late String? _answer = widget.event.entry.answer;
+  late Duration? _reminder = widget.event.entry.reminder;
   bool _busy = false;
   String? _problem;
 
@@ -41,6 +43,7 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
                 required end,
                 required allDay,
                 required notes,
+                required reminder,
               }) async {
                 final renamed = title != entry.title.trim() ? title : null;
                 final renoted = notes != entry.notes.trim() ? notes : null;
@@ -48,7 +51,13 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
                     entry.repeats || _sameTimes(entry, start, end, allDay)
                     ? null
                     : (start: start, end: end, allDay: allDay);
-                if (renamed == null && renoted == null && times == null) {
+                final reminded = reminder != entry.reminder
+                    ? (offset: reminder)
+                    : null;
+                if (renamed == null &&
+                    renoted == null &&
+                    times == null &&
+                    reminded == null) {
                   return;
                 }
                 await widget.store.update(
@@ -56,6 +65,7 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
                   title: renamed,
                   notes: renoted,
                   times: times,
+                  reminder: reminded,
                 );
                 widget.onChanged();
               },
@@ -102,6 +112,16 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
     }
   }
 
+  Future<void> _remind(Duration? offset) async {
+    final before = _reminder;
+    setState(() => _reminder = offset);
+    final saved = await _send(
+      () => widget.store.update(_entry.seriesId, reminder: (offset: offset)),
+      "Couldn't save the reminder. Try again.",
+    );
+    if (!saved && mounted) setState(() => _reminder = before);
+  }
+
   Future<void> _respond(String answer) async {
     final before = _answer;
     setState(() => _answer = answer);
@@ -109,8 +129,20 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
       () => widget.store.answer(_entry.seriesId, answer),
       "Couldn't send your answer. Try again.",
     );
-    if (!sent && mounted) setState(() => _answer = before);
+    if (!mounted) return;
+    if (!sent) {
+      setState(() => _answer = before);
+    } else if (!_entry.allDay &&
+        _reminder == null &&
+        _attending(answer) &&
+        !_attending(before)) {
+      // The store sets one with this answer.
+      setState(() => _reminder = defaultReminder);
+    }
   }
+
+  static bool _attending(String? answer) =>
+      answer == 'accepted' || answer == 'tentative';
 
   Future<void> _remove() async {
     final entry = _entry;
@@ -193,6 +225,11 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
           const SizedBox(height: 8),
           Text(describeTime(context, entry)),
           if (entry.repeats) const Text('Repeats'),
+          if (entry.mine && entry.reminder != null)
+            Text(
+              'Reminder: '
+              '${describeReminder(context, entry.reminder, allDay: entry.allDay)}',
+            ),
           if (entry.location.isNotEmpty) ...[
             const SizedBox(height: 16),
             Text(entry.location),
@@ -227,6 +264,14 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
                         // Tapping the answer already given clears it.
                         if (selected.isNotEmpty) _respond(selected.single);
                       },
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (!entry.cancelled) ...[
+              ReminderPicker(
+                value: _reminder,
+                allDay: entry.allDay,
+                onChanged: _busy ? null : _remind,
               ),
               const SizedBox(height: 8),
             ],
@@ -270,6 +315,7 @@ class EventFormPage extends StatefulWidget {
     required DateTime end,
     required bool allDay,
     required String notes,
+    required Duration? reminder,
   })
   save;
   final DateTime now;
@@ -286,6 +332,16 @@ class _EventFormPageState extends State<EventFormPage> {
   late bool _allDay = widget.entry?.allDay ?? false;
   bool _saving = false;
   String? _problem;
+
+  // Kept apart, so turning All day off and on loses neither.
+  late Duration? _timedReminder = switch (widget.entry) {
+    final entry? when !entry.allDay => entry.reminder,
+    _ => defaultReminder,
+  };
+  late Duration? _dayReminder = switch (widget.entry) {
+    final entry? when entry.allDay => entry.reminder,
+    _ => null,
+  };
 
   @override
   void initState() {
@@ -377,6 +433,7 @@ class _EventFormPageState extends State<EventFormPage> {
         end: end,
         allDay: _allDay,
         notes: _notes.text.trim(),
+        reminder: _allDay ? _dayReminder : _timedReminder,
       );
       if (mounted) Navigator.of(context).pop(true);
     } on CalendarFailure catch (error) {
@@ -461,6 +518,16 @@ class _EventFormPageState extends State<EventFormPage> {
             padding: EdgeInsets.only(bottom: 16),
             child: Text('Guests will get the change by email.'),
           ),
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: ReminderPicker(
+            value: _allDay ? _dayReminder : _timedReminder,
+            allDay: _allDay,
+            onChanged: (value) => setState(
+              () => _allDay ? _dayReminder = value : _timedReminder = value,
+            ),
+          ),
+        ),
         TextField(
           controller: _notes,
           minLines: 3,
