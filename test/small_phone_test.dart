@@ -101,4 +101,24 @@ void main() {
       expect(lines(tester, label), 1, reason: label);
     }
   });
+
+  testWidgets('with the largest text, a reminder can be chosen', (tester) async {
+    await pump(tester, textScale: 3.1);
+    await tester.tap(find.byType(FloatingActionButton));
+    await tester.pumpAndSettle();
+    final picker = find.byType(DropdownButton<Duration?>);
+    await tester.scrollUntilVisible(
+      picker,
+      100,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.ensureVisible(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(picker);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('5 minutes before').last);
+    await tester.pumpAndSettle();
+    // An overflow would have failed the test by now.
+    expect(find.text('5 minutes before'), findsOneWidget);
+  });
 }
