@@ -110,7 +110,9 @@ class _CalendarPageState extends State<_CalendarPage> {
   @override
   void didUpdateWidget(_CalendarPage old) {
     super.didUpdateWidget(old);
-    if (widget.visible && !old.visible) _load();
+    if (widget.visible && !old.visible) {
+      widget.openEvent?.value == null ? _load() : _switch(_Mode.upcoming);
+    }
   }
 
   @override

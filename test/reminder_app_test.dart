@@ -17,12 +17,12 @@ void main() {
     open = ValueNotifier(null);
   });
 
-  Future<void> pump(WidgetTester tester) async {
+  Future<void> pump(WidgetTester tester, {bool visible = true}) async {
     await tester.pumpWidget(
       CalendarApp(
         store: server,
         theme: ThemeData(),
-        visible: true,
+        visible: visible,
         now: () => today,
         reminders: ReminderKeeper(device, now: () => today),
         openEvent: open,
@@ -85,6 +85,19 @@ void main() {
     tester,
   ) async {
     put('A');
+    open.value = 'A';
+    await pump(tester);
+    expect(find.text('Room A'), findsOneWidget);
+  });
+
+  testWidgets('one tapped while away from the month view opens', (
+    tester,
+  ) async {
+    put('A');
+    await pump(tester);
+    await tester.tap(find.text('Month'));
+    await tester.pumpAndSettle();
+    await pump(tester, visible: false);
     open.value = 'A';
     await pump(tester);
     expect(find.text('Room A'), findsOneWidget);
