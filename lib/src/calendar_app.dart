@@ -165,23 +165,8 @@ class _CalendarPageState extends State<_CalendarPage> {
   Future<void> _add() async {
     final added = await Navigator.of(context).push(
       MaterialPageRoute<bool>(
-        builder: (_) => EventFormPage(
-          now: widget.now(),
-          save:
-              ({
-                required title,
-                required start,
-                required end,
-                required allDay,
-                required notes,
-              }) => widget.store.add(
-                title: title,
-                start: start,
-                end: end,
-                allDay: allDay,
-                notes: notes,
-              ),
-        ),
+        builder: (_) =>
+            EventFormPage(now: widget.now(), save: widget.store.add),
       ),
     );
     if (added == true && mounted) await _load();

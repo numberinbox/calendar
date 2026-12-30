@@ -33,27 +33,10 @@ class AppEvent extends KalenderEvent {
 
   @override
   bool operator ==(Object other) =>
-      other is AppEvent &&
-      super == other &&
-      other.entry.title == entry.title &&
-      other.entry.notes == entry.notes &&
-      other.entry.location == entry.location &&
-      other.entry.mine == entry.mine &&
-      other.entry.answer == entry.answer &&
-      other.entry.hasGuests == entry.hasGuests &&
-      other.entry.cancelled == entry.cancelled;
+      other is AppEvent && super == other && other.entry == entry;
 
   @override
-  int get hashCode => Object.hash(
-    super.hashCode,
-    entry.title,
-    entry.notes,
-    entry.location,
-    entry.mine,
-    entry.answer,
-    entry.hasGuests,
-    entry.cancelled,
-  );
+  int get hashCode => Object.hash(super.hashCode, entry);
 }
 
 /// `Tue, Jan 5, 10:00 – 11:00`, or the days of an all-day event.
