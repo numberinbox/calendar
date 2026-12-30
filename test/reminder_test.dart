@@ -180,7 +180,10 @@ void main() {
       server.fails = true;
       await choose(tester, '30 minutes before');
       expect(find.text('None'), findsOneWidget);
-      expect(find.text("Couldn't save the reminder. Try again."), findsOneWidget);
+      expect(
+        find.text("Couldn't save the reminder. Try again."),
+        findsOneWidget,
+      );
     });
 
     testWidgets('shows the one that saying Yes sets', (tester) async {

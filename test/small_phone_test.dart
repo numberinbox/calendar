@@ -102,7 +102,9 @@ void main() {
     }
   });
 
-  testWidgets('with the largest text, a reminder can be chosen', (tester) async {
+  testWidgets('with the largest text, a reminder can be chosen', (
+    tester,
+  ) async {
     await pump(tester, textScale: 3.1);
     await tester.tap(find.byType(FloatingActionButton));
     await tester.pumpAndSettle();

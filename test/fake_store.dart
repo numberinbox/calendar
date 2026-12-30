@@ -26,7 +26,16 @@ class FakeStore implements CalendarStore {
     required Duration? reminder,
   }) async {
     if (fails) throw const CalendarFailure('overQuota');
-    entries.add(entry(title, start, end, allDay: allDay, notes: notes, reminder: reminder));
+    entries.add(
+      entry(
+        title,
+        start,
+        end,
+        allDay: allDay,
+        notes: notes,
+        reminder: reminder,
+      ),
+    );
   }
 
   /// The reminder of each change that asked for one.

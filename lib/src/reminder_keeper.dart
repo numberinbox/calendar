@@ -44,7 +44,11 @@ class ReminderKeeper {
         to: from.add(const Duration(days: 32)).toUtc(),
       );
       if (cleared != _cleared) return;
-      final plan = planReminders(entries, now: now());
+      final plan = planReminders(
+        entries,
+        now: now(),
+        use24HourClock: PlatformDispatcher.instance.alwaysUse24HourFormat,
+      );
       await _removeAll();
       for (final reminder in plan) {
         if (cleared != _cleared) return;

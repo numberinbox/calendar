@@ -52,6 +52,20 @@ void main() {
     expect(device.asked, 1);
   });
 
+  testWidgets('the chosen reminder is not cut off', (tester) async {
+    await pump(tester);
+    await tester.tap(find.byTooltip('New event'));
+    await tester.pumpAndSettle();
+    final text = tester.renderObject<RenderBox>(
+      find.text('10 minutes before').hitTestable(),
+    );
+    // A line of text squeezed into less than its height is cut.
+    expect(
+      text.size.height,
+      greaterThanOrEqualTo(text.getMinIntrinsicHeight(text.size.width)),
+    );
+  });
+
   testWidgets('a deleted event loses its reminder', (tester) async {
     put('A');
     await pump(tester);

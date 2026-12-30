@@ -56,6 +56,7 @@ List<PlannedReminder> planReminders(
   required DateTime now,
   Duration horizon = const Duration(days: 30),
   int limit = 50,
+  bool use24HourClock = false,
 }) {
   final until = now.add(horizon);
   final plan = <PlannedReminder>[];
@@ -81,6 +82,7 @@ List<PlannedReminder> planReminders(
               ? 'All day'
               : const DefaultMaterialLocalizations().formatTimeOfDay(
                   TimeOfDay.fromDateTime(start.toLocal()),
+                  alwaysUse24HourFormat: use24HourClock,
                 ),
           if (entry.location.isNotEmpty) entry.location,
         ].join(' · '),

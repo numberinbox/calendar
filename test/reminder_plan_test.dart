@@ -73,9 +73,22 @@ void main() {
       expect(plan.last.body, '9:00 AM · Room 1');
     });
 
+    test('writes the time as the phone\'s clock does', () {
+      final plan = planReminders(
+        [at('a', DateTime(2027, 1, 5, 15, 30))],
+        now: now,
+        use24HourClock: true,
+      );
+      expect(plan.single.body, '15:30');
+    });
+
     test('an all-day event counts from its local midnight', () {
       final plan = planReminders([
-        allDay('on the day', DateTime.utc(2027, 1, 8), const Duration(hours: 9)),
+        allDay(
+          'on the day',
+          DateTime.utc(2027, 1, 8),
+          const Duration(hours: 9),
+        ),
         allDay('before', DateTime.utc(2027, 1, 10), const Duration(hours: -15)),
       ], now: now);
       expect(plan.first.at, DateTime(2027, 1, 8, 9).toUtc());
@@ -102,8 +115,7 @@ void main() {
 
     test('keeps the fifty soonest', () {
       final plan = planReminders([
-        for (var i = 60; i > 0; i--)
-          at('$i', now.add(Duration(hours: i))),
+        for (var i = 60; i > 0; i--) at('$i', now.add(Duration(hours: i))),
       ], now: now);
       expect(plan, hasLength(50));
       expect(plan.first.title, '1');

@@ -61,6 +61,8 @@ class ReminderPicker extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final choices = reminderChoices(allDay: allDay);
+    // One set by another app stays on offer.
+    final offered = [...choices, if (!choices.contains(value)) value];
     return InputDecorator(
       decoration: const InputDecoration(labelText: 'Reminder'),
       child: DropdownButtonHideUnderline(
@@ -71,12 +73,13 @@ class ReminderPicker extends StatelessWidget {
           // Large text needs taller rows.
           itemHeight: null,
           onChanged: onChanged,
+          // Without the rows' padding, which the one-line field would cut.
+          selectedItemBuilder: (context) => [
+            for (final offset in offered)
+              Text(describeReminder(context, offset, allDay: allDay)),
+          ],
           items: [
-            // One set by another app stays on offer.
-            for (final offset in [
-              ...choices,
-              if (!choices.contains(value)) value,
-            ])
+            for (final offset in offered)
               DropdownMenuItem(
                 value: offset,
                 child: Padding(
