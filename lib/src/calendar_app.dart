@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:kalender/kalender.dart';
+import 'package:numberinbox_calendar/src/calendar_brand.dart';
 import 'package:numberinbox_calendar/src/calendar_event.dart';
 import 'package:numberinbox_calendar/src/event_pages.dart';
 import 'package:numberinbox_calendar/src/calendar_store.dart';
@@ -25,8 +26,9 @@ class CalendarApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => MaterialApp(
+    title: NumberInboxCalendarBrand.displayName,
     debugShowCheckedModeBanner: false,
-    theme: theme,
+    theme: NumberInboxCalendarBrand.theme(theme),
     home: _CalendarPage(store: store, visible: visible, now: now),
   );
 }
@@ -254,7 +256,17 @@ class _CalendarPageState extends State<_CalendarPage> {
     floatingActionButton: FloatingActionButton(
       tooltip: 'New event',
       onPressed: _add,
-      child: const Icon(Icons.add),
+      backgroundColor: Colors.transparent,
+      foregroundColor: Colors.white,
+      clipBehavior: Clip.antiAlias,
+      child: Ink(
+        width: 56,
+        height: 56,
+        decoration: const BoxDecoration(
+          gradient: NumberInboxCalendarBrand.newEventGradient,
+        ),
+        child: const Center(child: Icon(Icons.add)),
+      ),
     ),
     body: Column(
       children: [

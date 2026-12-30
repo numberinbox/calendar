@@ -76,6 +76,52 @@ void main() {
     expect(find.textContaining('12:00 PM – 1:00 PM'), findsOneWidget);
   });
 
+  testWidgets('Calendar owns its amber theme and New event gradient', (
+    tester,
+  ) async {
+    await pump(tester);
+    final newEvent = find.byType(FloatingActionButton);
+    final context = tester.element(newEvent);
+    final theme = Theme.of(context);
+    expect(
+      tester.widget<MaterialApp>(find.byType(MaterialApp)).title,
+      'NumberInbox Calendar',
+    );
+    expect(theme.colorScheme.primary, const Color(0xFFA4570A));
+    expect(theme.colorScheme.primaryContainer, const Color(0xFFFFF3DA));
+    expect(theme.colorScheme.error, ThemeData().colorScheme.error);
+    expect(theme.scaffoldBackgroundColor, ThemeData().scaffoldBackgroundColor);
+    expect(theme.textSelectionTheme.cursorColor, const Color(0xFFA4570A));
+
+    final ink = tester.widget<Ink>(
+      find.descendant(of: newEvent, matching: find.byType(Ink)),
+    );
+    final gradient =
+        (ink.decoration! as BoxDecoration).gradient! as LinearGradient;
+    expect(gradient.colors, const [
+      Color(0xFF86430A),
+      Color(0xFFA4570A),
+      Color(0xFFAB5D07),
+    ]);
+    for (final color in gradient.colors) {
+      expect(
+        1.05 / (color.computeLuminance() + 0.05),
+        greaterThanOrEqualTo(4.5),
+      );
+    }
+
+    await tester.tap(find.byTooltip('New event'));
+    await tester.pumpAndSettle();
+    final titleField = tester.element(find.widgetWithText(TextField, 'Title'));
+    final formTheme = Theme.of(titleField);
+    expect(formTheme.colorScheme.primary, const Color(0xFFA4570A));
+    expect(
+      formTheme.inputDecorationTheme.focusedBorder!.borderSide.color,
+      const Color(0xFFA4570A),
+    );
+    expect(find.text('Save'), findsOneWidget);
+  });
+
   testWidgets('an empty calendar says so', (tester) async {
     await pump(tester);
     expect(find.text('No upcoming events'), findsOneWidget);
