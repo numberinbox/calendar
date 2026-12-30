@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:numberinbox_calendar/numberinbox_calendar.dart';
 
@@ -197,6 +198,60 @@ void main() {
       await keeper.refresh(server, ask: true);
       await keeper.refresh(server, ask: true);
       expect(device.asked, 1);
+    });
+  });
+
+  group('Android', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    const plugin = MethodChannel('dexterous.com/flutter/local_notifications');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+    /// Schedules one reminder on a phone that refuses exact timing with
+    /// [refusal], and returns the timings asked for.
+    Future<List<Object?>> schedule({String? refusal}) async {
+      final asked = <Object?>[];
+      messenger.setMockMethodCallHandler(plugin, (call) async {
+        final mode = call.arguments['platformSpecifics']['scheduleMode'];
+        asked.add(mode);
+        if (refusal != null && mode == 'exactAllowWhileIdle') {
+          throw PlatformException(code: refusal);
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(plugin, null));
+      try {
+        await PluginReminderDevice(icon: 'icon').schedule(
+          PlannedReminder(
+            id: 1,
+            eventId: 'Lunch',
+            title: 'Lunch',
+            body: '',
+            at: DateTime.now().toUtc().add(const Duration(hours: 1)),
+          ),
+        );
+      } on PlatformException catch (error) {
+        asked.add(error.code);
+      }
+      return asked;
+    }
+
+    test('rings on the minute', () async {
+      expect(await schedule(), ['exactAllowWhileIdle']);
+    });
+
+    test('rings about then when exact timing is refused', () async {
+      expect(await schedule(refusal: 'exact_alarms_not_permitted'), [
+        'exactAllowWhileIdle',
+        'inexactAllowWhileIdle',
+      ]);
+    });
+
+    test('any other error is reported, not tried again', () async {
+      expect(await schedule(refusal: 'invalid_icon'), [
+        'exactAllowWhileIdle',
+        'invalid_icon',
+      ]);
     });
   });
 }

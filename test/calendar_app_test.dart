@@ -1,3 +1,5 @@
+import 'dart:ffi' hide Size;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:numberinbox_calendar/numberinbox_calendar.dart';
@@ -5,7 +7,31 @@ import 'package:numberinbox_calendar/src/calendar_event.dart';
 
 import 'fake_store.dart';
 
+/// Moves this test process to [zone], as the phone's settings would.
+void useTimeZone(String zone) {
+  final c = DynamicLibrary.process();
+  final malloc = c
+      .lookupFunction<
+        Pointer<Uint8> Function(UintPtr),
+        Pointer<Uint8> Function(int)
+      >('malloc');
+  final setenv = c
+      .lookupFunction<
+        Int Function(Pointer<Uint8>, Pointer<Uint8>, Int),
+        int Function(Pointer<Uint8>, Pointer<Uint8>, int)
+      >('setenv');
+  final tzset = c.lookupFunction<Void Function(), void Function()>('tzset');
+  Pointer<Uint8> text(String value) =>
+      malloc(value.length + 1)
+        ..asTypedList(value.length + 1).setAll(0, [...value.codeUnits, 0]);
+  setenv(text('TZ'), text(zone), 1);
+  tzset();
+}
+
 void main() {
+  // Clocks change here on 14 March 2027.
+  useTimeZone('America/New_York');
+
   final today = DateTime(2027, 1, 5, 8, 30);
   late FakeStore server;
 
@@ -13,13 +39,17 @@ void main() {
     server = FakeStore();
   });
 
-  Future<void> pump(WidgetTester tester, {bool visible = true}) async {
+  Future<void> pump(
+    WidgetTester tester, {
+    bool visible = true,
+    DateTime? now,
+  }) async {
     await tester.pumpWidget(
       CalendarApp(
         store: server,
         theme: ThemeData(),
         visible: visible,
-        now: () => today,
+        now: () => now ?? today,
       ),
     );
     await tester.pumpAndSettle();
@@ -47,6 +77,23 @@ void main() {
     expect(event.isAllDay, true);
     expect(event.start.toLocal(), DateTime(2027, 1, 6));
     expect(event.end.toLocal(), DateTime(2027, 1, 8));
+  });
+
+  testWidgets('a weekly event keeps its local time when the clocks change', (
+    tester,
+  ) async {
+    // The server repeats 10:00 in New York as two UTC times.
+    for (final (title, start) in [
+      ('Winter class', DateTime.utc(2027, 3, 8, 15)),
+      ('Summer class', DateTime.utc(2027, 3, 15, 14)),
+    ]) {
+      server.entries.add(
+        entry(title, start, start.add(const Duration(hours: 1)), repeats: true),
+      );
+    }
+    await pump(tester, now: DateTime(2027, 3, 8, 8));
+    expect(find.text('Mon, Mar 8, 10:00 AM – 11:00 AM'), findsOneWidget);
+    expect(find.text('Mon, Mar 15, 10:00 AM – 11:00 AM'), findsOneWidget);
   });
 
   testWidgets('nothing is asked for until the tab is shown', (tester) async {
