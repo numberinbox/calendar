@@ -7,9 +7,15 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  # The versions the mail and chat forks use.
+  flutter_local_notifications: 17.2.2
+  timezone: ^0.11.0
   # 0.35 needs material_ui, which the mail and chat forks do not use.
   kalender: 0.34.0
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: any
+dependency_overrides:
+  # kalender needs 0.11; notifications 17.2.2 asks for 0.9. The host app overrides it the same way.
+  timezone: ^0.11.0

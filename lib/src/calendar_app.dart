@@ -4,6 +4,7 @@ import 'package:numberinbox_calendar/src/calendar_brand.dart';
 import 'package:numberinbox_calendar/src/calendar_event.dart';
 import 'package:numberinbox_calendar/src/event_pages.dart';
 import 'package:numberinbox_calendar/src/calendar_store.dart';
+import 'package:numberinbox_calendar/src/reminder_keeper.dart';
 
 /// The calendar kept in [store], with its own pages and back button.
 ///
@@ -15,7 +16,15 @@ class CalendarApp extends StatelessWidget {
     required this.theme,
     required this.visible,
     this.now = DateTime.now,
+    this.reminders,
+    this.openEvent,
   });
+
+  /// Told of every change made here.
+  final ReminderKeeper? reminders;
+
+  /// The id of an event to show, from a tapped reminder; cleared once taken.
+  final ValueNotifier<String?>? openEvent;
 
   final CalendarStore store;
   final ThemeData theme;
@@ -29,7 +38,13 @@ class CalendarApp extends StatelessWidget {
     title: NumberInboxCalendarBrand.displayName,
     debugShowCheckedModeBanner: false,
     theme: NumberInboxCalendarBrand.theme(theme),
-    home: _CalendarPage(store: store, visible: visible, now: now),
+    home: _CalendarPage(
+      store: store,
+      visible: visible,
+      now: now,
+      reminders: reminders,
+      openEvent: openEvent,
+    ),
   );
 }
 
@@ -38,11 +53,15 @@ class _CalendarPage extends StatefulWidget {
     required this.store,
     required this.visible,
     required this.now,
+    required this.reminders,
+    required this.openEvent,
   });
 
   final CalendarStore store;
   final bool visible;
   final DateTime Function() now;
+  final ReminderKeeper? reminders;
+  final ValueNotifier<String?>? openEvent;
 
   @override
   State<_CalendarPage> createState() => _CalendarPageState();
@@ -84,6 +103,7 @@ class _CalendarPageState extends State<_CalendarPage> {
   void initState() {
     super.initState();
     _controller.visibleDateTimeRange.addListener(_pageChanged);
+    widget.openEvent?.addListener(_openRequested);
     if (widget.visible) _load();
   }
 
@@ -96,6 +116,7 @@ class _CalendarPageState extends State<_CalendarPage> {
   @override
   void dispose() {
     _controller.visibleDateTimeRange.removeListener(_pageChanged);
+    widget.openEvent?.removeListener(_openRequested);
     _controller.dispose();
     _events.dispose();
     super.dispose();
@@ -132,6 +153,7 @@ class _CalendarPageState extends State<_CalendarPage> {
         _loading = false;
         _empty = entries.isEmpty;
       });
+      _show(entries);
     } catch (error) {
       // A CalendarFailure carries only a reason; anything else, its type.
       debugPrint(
@@ -146,7 +168,25 @@ class _CalendarPageState extends State<_CalendarPage> {
     }
   }
 
-  void _show(_Mode mode) {
+  /// Loads the list, which holds every event that can be reminding.
+  void _openRequested() {
+    if (widget.openEvent?.value == null || !widget.visible) return;
+    _switch(_Mode.upcoming);
+  }
+
+  void _show(List<CalendarEntry> loaded) {
+    final id = widget.openEvent?.value;
+    if (id == null || _mode != _Mode.upcoming) return;
+    widget.openEvent!.value = null;
+    for (final entry in loaded) {
+      if (entry.id != id) continue;
+      Navigator.of(context).popUntil((route) => route.isFirst);
+      _open(AppEvent(entry));
+      return;
+    }
+  }
+
+  void _switch(_Mode mode) {
     setState(() => _mode = mode);
     _controller.viewConfiguration = mode == _Mode.month ? _month : _upcoming;
     _load();
@@ -158,6 +198,7 @@ class _CalendarPageState extends State<_CalendarPage> {
         event: event as AppEvent,
         store: widget.store,
         onChanged: () {
+          _remind();
           if (mounted) _load();
         },
       ),
@@ -171,8 +212,12 @@ class _CalendarPageState extends State<_CalendarPage> {
             EventFormPage(now: widget.now(), save: widget.store.add),
       ),
     );
-    if (added == true && mounted) await _load();
+    if (added != true) return;
+    _remind();
+    if (mounted) await _load();
   }
+
+  void _remind() => widget.reminders?.refresh(widget.store, ask: true);
 
   Widget _tile(BuildContext context, KalenderEvent event, {bool time = false}) {
     final colors = Theme.of(context).colorScheme;
@@ -281,7 +326,7 @@ class _CalendarPageState extends State<_CalendarPage> {
               ButtonSegment(value: _Mode.month, label: WholeWord('Month')),
             ],
             selected: {_mode},
-            onSelectionChanged: (selected) => _show(selected.single),
+            onSelectionChanged: (selected) => _switch(selected.single),
           ),
         ),
         if (_mode == _Mode.month) _monthTitle(),
