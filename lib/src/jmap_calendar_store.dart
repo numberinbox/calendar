@@ -158,7 +158,8 @@ class JmapCalendarStore implements CalendarStore {
         if (reminder != null) 'alerts': _alerts(reminder, from: 'end'),
         if (link != null)
           'links': {
-            'source': {'@type': 'Link', 'href': link},
+            // Without rel the server takes it for an attachment.
+            'source': {'@type': 'Link', 'href': link, 'rel': 'describedby'},
           },
         ...when,
       },

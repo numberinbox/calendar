@@ -33,7 +33,8 @@
   },
   "addLinkedTask": {
     "@type": "Task", "title": "title",
-    "links": {"source": {"@type": "Link", "href": "matrix:roomid/room:numberinbox.com/e/event"}}
+    "links": {"source": {"@type": "Link", "href": "matrix:roomid/room:numberinbox.com/e/event",
+      "rel": "describedby"}}
   },
   "addTaskForDate": {"@type": "Task", "title": "title", "due": "2030-01-05T00:00:00", "showWithoutTime": true},
   "addTaskWithoutDate": {"@type": "Task", "title": "title"},

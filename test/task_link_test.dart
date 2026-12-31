@@ -33,7 +33,7 @@ void main() {
 
     test('a task keeps the link to where it came from', () async {
       expect((await added(mail))['links'], {
-        'source': {'@type': 'Link', 'href': mail},
+        'source': {'@type': 'Link', 'href': mail, 'rel': 'describedby'},
       });
       expect(await added(null), isNot(contains('links')));
     });
