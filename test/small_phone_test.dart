@@ -1,5 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:numberinbox_calendar/numberinbox_calendar.dart';
 
@@ -122,5 +125,29 @@ void main() {
     await tester.pumpAndSettle();
     // An overflow would have failed the test by now.
     expect(find.text('5 minutes before'), findsOneWidget);
+  });
+
+  testWidgets('with the largest text, a failed load fits and can be retried', (
+    tester,
+  ) async {
+    // The test font is about twice as wide as a real one.
+    final font = File(
+      '${Platform.environment['FLUTTER_ROOT']}'
+      '/bin/cache/artifacts/material_fonts/Roboto-Regular.ttf',
+    ).readAsBytesSync();
+    await tester.runAsync(
+      (FontLoader(
+        'Roboto',
+      )..addFont(Future.value(font.buffer.asByteData()))).load,
+    );
+    server.fails = true;
+    await pump(tester, textScale: 3.1);
+    expect(tester.takeException(), isNull);
+    expect(lines(tester, "Couldn't load your calendar."), lessThan(4));
+
+    server.fails = false;
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(find.text('No upcoming events'), findsOneWidget);
   });
 }

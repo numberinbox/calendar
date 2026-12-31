@@ -333,11 +333,19 @@ class _CalendarPageState extends State<_CalendarPage> {
         ),
         if (_mode == _Mode.month) _monthTitle(),
         if (_failed)
-          ListTile(
-            title: const Text("Couldn't load your calendar."),
-            trailing: TextButton(
-              onPressed: _load,
-              child: const Text('Try again'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            // The button goes below the message when both do not fit.
+            child: OverflowBar(
+              alignment: MainAxisAlignment.spaceBetween,
+              overflowAlignment: OverflowBarAlignment.end,
+              children: [
+                Text(
+                  "Couldn't load your calendar.",
+                  style: Theme.of(context).textTheme.bodyLarge,
+                ),
+                TextButton(onPressed: _load, child: const Text('Try again')),
+              ],
             ),
           ),
         if (_mode == _Mode.upcoming && _empty && !_loading && !_failed)
