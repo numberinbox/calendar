@@ -23,13 +23,17 @@
     "trigger": {"@type": "OffsetTrigger", "offset": "-PT1H", "relativeTo": "start"}}}},
   "removeReminder": {"alerts": null},
   "taskProperties": [
-    "@type", "id", "title", "description", "due", "timeZone", "showWithoutTime", "progress", "alerts"
+    "@type", "id", "title", "description", "due", "timeZone", "showWithoutTime", "progress", "alerts", "links"
   ],
   "addTask": {
     "@type": "Task", "title": "title",
     "alerts": {"reminder": {"@type": "Alert", "action": "display",
       "trigger": {"@type": "OffsetTrigger", "offset": "-PT10M", "relativeTo": "end"}}},
     "due": "2030-01-05T09:00:00", "timeZone": "Etc/UTC"
+  },
+  "addLinkedTask": {
+    "@type": "Task", "title": "title",
+    "links": {"source": {"@type": "Link", "href": "matrix:roomid/room:numberinbox.com/e/event"}}
   },
   "addTaskForDate": {"@type": "Task", "title": "title", "due": "2030-01-05T00:00:00", "showWithoutTime": true},
   "addTaskWithoutDate": {"@type": "Task", "title": "title"},

@@ -3,6 +3,14 @@ import 'package:numberinbox_calendar/src/calendar_store.dart';
 /// When a task is due: a UTC instant, or for a date alone midnight UTC of it.
 typedef TaskDue = ({DateTime at, bool allDay});
 
+/// A task not saved yet, made from an email or a chat message.
+typedef TaskDraft = ({String title, String link});
+
+/// Whether [link] names an email or a chat message of this app. A task can be
+/// given any link elsewhere; no other is ever opened.
+bool isAppLink(String link) =>
+    link.startsWith('numberinbox:email/') || link.startsWith('matrix:roomid/');
+
 class CalendarTask {
   const CalendarTask({
     required this.id,
@@ -11,6 +19,7 @@ class CalendarTask {
     required this.due,
     required this.done,
     this.reminder,
+    this.link,
   });
 
   final String id;
@@ -22,6 +31,9 @@ class CalendarTask {
   /// When to remind, counted from [due]: negative is before it. A date alone
   /// counts from its midnight here.
   final Duration? reminder;
+
+  /// The email or chat message it came from.
+  final String? link;
 }
 
 /// How a dated task stands in the calendar and reminds; null without a date.

@@ -127,7 +127,7 @@ class JmapCalendarStore implements CalendarStore {
           },
           'properties': [
             '@type', 'id', 'title', 'description', 'due', 'timeZone', //
-            'showWithoutTime', 'progress', 'alerts',
+            'showWithoutTime', 'progress', 'alerts', 'links',
           ],
         },
       ),
@@ -144,6 +144,7 @@ class JmapCalendarStore implements CalendarStore {
     required String notes,
     required TaskDue? due,
     required Duration? reminder,
+    String? link,
   }) async {
     final when = _due(due)
       ..removeWhere((_, value) => value == null || value == false);
@@ -155,6 +156,10 @@ class JmapCalendarStore implements CalendarStore {
         'title': title,
         if (notes.isNotEmpty) 'description': notes,
         if (reminder != null) 'alerts': _alerts(reminder, from: 'end'),
+        if (link != null)
+          'links': {
+            'source': {'@type': 'Link', 'href': link},
+          },
         ...when,
       },
     );
@@ -302,7 +307,17 @@ class JmapCalendarStore implements CalendarStore {
             ),
       done: task['progress'] == 'completed',
       reminder: _reminder(task['alerts'], from: 'end'),
+      link: _link(task['links']),
     );
+  }
+
+  static String? _link(Object? links) {
+    if (links is! Map) return null;
+    for (final link in links.values) {
+      final href = (link as Map)['href'];
+      if (href is String && isAppLink(href)) return href;
+    }
+    return null;
   }
 
   /// The instant of [wall], a time on the clock in [zone]. Without a zone, or

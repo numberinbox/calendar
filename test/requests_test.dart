@@ -98,6 +98,15 @@ void main() {
           reminder: const Duration(minutes: -10),
         ),
       ),
+      'addLinkedTask': await created(
+        () => store.addTask(
+          title: 'title',
+          notes: '',
+          due: null,
+          reminder: null,
+          link: 'matrix:roomid/room:numberinbox.com/e/event',
+        ),
+      ),
       'addTaskForDate': await created(
         () => store.addTask(
           title: 'title',

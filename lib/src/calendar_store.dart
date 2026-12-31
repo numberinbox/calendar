@@ -38,6 +38,7 @@ abstract interface class CalendarStore {
     required String notes,
     required TaskDue? due,
     required Duration? reminder,
+    String? link,
   });
 
   /// Changes what is given and leaves the rest.

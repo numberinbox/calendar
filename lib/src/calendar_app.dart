@@ -20,7 +20,19 @@ class CalendarApp extends StatelessWidget {
     this.now = DateTime.now,
     this.reminders,
     this.openEvent,
+    this.newTask,
+    this.onDraftClosed,
+    this.openLink,
   });
+
+  /// A task to fill in, from an email or a chat message; cleared once taken.
+  final ValueNotifier<TaskDraft?>? newTask;
+
+  /// Told when the form of such a task is left, saved or not.
+  final VoidCallback? onDraftClosed;
+
+  /// Opens what a task came from; false when it is gone.
+  final Future<bool> Function(String link)? openLink;
 
   /// Told of every change made here.
   final ReminderKeeper? reminders;
@@ -46,6 +58,9 @@ class CalendarApp extends StatelessWidget {
       now: now,
       reminders: reminders,
       openEvent: openEvent,
+      newTask: newTask,
+      onDraftClosed: onDraftClosed,
+      openLink: openLink,
     ),
   );
 }
@@ -57,7 +72,14 @@ class _CalendarPage extends StatefulWidget {
     required this.now,
     required this.reminders,
     required this.openEvent,
+    required this.newTask,
+    required this.onDraftClosed,
+    required this.openLink,
   });
+
+  final ValueNotifier<TaskDraft?>? newTask;
+  final VoidCallback? onDraftClosed;
+  final Future<bool> Function(String link)? openLink;
 
   final CalendarStore store;
   final bool visible;
@@ -114,7 +136,12 @@ class _CalendarPageState extends State<_CalendarPage> {
     super.initState();
     _controller.visibleDateTimeRange.addListener(_pageChanged);
     widget.openEvent?.addListener(_openRequested);
-    if (widget.visible) _load();
+    widget.newTask?.addListener(_openDraft);
+    if (widget.visible) {
+      _load();
+      // The navigator takes no page while this one is being built.
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openDraft());
+    }
   }
 
   @override
@@ -122,6 +149,7 @@ class _CalendarPageState extends State<_CalendarPage> {
     super.didUpdateWidget(old);
     if (widget.visible && !old.visible) {
       widget.openEvent?.value == null ? _load() : _switch(_Mode.upcoming);
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openDraft());
     }
   }
 
@@ -129,6 +157,7 @@ class _CalendarPageState extends State<_CalendarPage> {
   void dispose() {
     _controller.visibleDateTimeRange.removeListener(_pageChanged);
     widget.openEvent?.removeListener(_openRequested);
+    widget.newTask?.removeListener(_openDraft);
     _controller.dispose();
     _events.dispose();
     super.dispose();
@@ -223,7 +252,7 @@ class _CalendarPageState extends State<_CalendarPage> {
   void _open(KalenderEvent event) {
     final shown = event as AppEvent;
     if (shown.entry.task case final task?) {
-      _editTask(task);
+      _editTask(task: task);
       return;
     }
     Navigator.of(context).push(
@@ -240,12 +269,27 @@ class _CalendarPageState extends State<_CalendarPage> {
     );
   }
 
+  /// Fills in the task asked for, once Calendar is on screen.
+  Future<void> _openDraft() async {
+    final draft = widget.newTask?.value;
+    if (draft == null || !mounted || !widget.visible) return;
+    widget.newTask!.value = null;
+    final closed = widget.onDraftClosed;
+    await _editTask(draft: draft);
+    closed?.call();
+  }
+
   /// A new task, or changes to [task].
-  Future<void> _editTask([CalendarTask? task]) async {
+  Future<void> _editTask({CalendarTask? task, TaskDraft? draft}) async {
     final changed = await Navigator.of(context).push(
       MaterialPageRoute<bool>(
-        builder: (_) =>
-            TaskFormPage(store: widget.store, now: widget.now(), task: task),
+        builder: (_) => TaskFormPage(
+          store: widget.store,
+          now: widget.now(),
+          task: task,
+          draft: draft,
+          openLink: widget.openLink,
+        ),
       ),
     );
     if (changed != true) return;
@@ -395,7 +439,7 @@ class _CalendarPageState extends State<_CalendarPage> {
     ),
     floatingActionButton: FloatingActionButton(
       tooltip: _section == _Section.tasks ? 'New task' : 'New event',
-      onPressed: _section == _Section.tasks ? _editTask : _add,
+      onPressed: _section == _Section.tasks ? () => _editTask() : _add,
       backgroundColor: Colors.transparent,
       foregroundColor: Colors.white,
       clipBehavior: Clip.antiAlias,
@@ -441,7 +485,7 @@ class _CalendarPageState extends State<_CalendarPage> {
         child: TaskList(
           tasks: _tasks,
           now: widget.now(),
-          onOpen: _editTask,
+          onOpen: (task) => _editTask(task: task),
           onDone: _setDone,
         ),
       ),

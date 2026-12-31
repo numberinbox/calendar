@@ -21,6 +21,7 @@ class FakeStore implements CalendarStore {
     required String notes,
     required TaskDue? due,
     required Duration? reminder,
+    String? link,
   }) async {
     if (fails) throw const CalendarFailure('overQuota');
     taskList.add(
@@ -31,6 +32,7 @@ class FakeStore implements CalendarStore {
         due: due,
         done: false,
         reminder: reminder,
+        link: link,
       ),
     );
   }
@@ -54,6 +56,7 @@ class FakeStore implements CalendarStore {
       due: due == null ? old.due : due.value,
       done: done ?? old.done,
       reminder: reminder == null ? old.reminder : reminder.offset,
+      link: old.link,
     );
   }
 

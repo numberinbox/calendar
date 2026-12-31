@@ -82,10 +82,19 @@ class TaskFormPage extends StatefulWidget {
     required this.store,
     required this.now,
     this.task,
+    this.draft,
+    this.openLink,
   });
 
   final CalendarStore store;
   final DateTime now;
+
+  /// Fills in a new task.
+  final TaskDraft? draft;
+
+  /// Opens what a task came from; false when it is gone. Throws
+  /// [CalendarFailure] when it cannot tell.
+  final Future<bool> Function(String link)? openLink;
 
   /// The task being changed; null for a new one.
   final CalendarTask? task;
@@ -95,7 +104,9 @@ class TaskFormPage extends StatefulWidget {
 }
 
 class _TaskFormPageState extends State<TaskFormPage> {
-  late final _title = TextEditingController(text: widget.task?.title);
+  late final _title = TextEditingController(
+    text: widget.task?.title ?? widget.draft?.title,
+  );
   late final _notes = TextEditingController(text: widget.task?.notes);
 
   /// The date and the time of day here, each apart: a task may have no time.
@@ -205,6 +216,7 @@ class _TaskFormPageState extends State<TaskFormPage> {
           notes: notes,
           due: due,
           reminder: reminder,
+          link: widget.draft?.link,
         );
         return;
       }
@@ -240,6 +252,34 @@ class _TaskFormPageState extends State<TaskFormPage> {
     await _send(
       () => widget.store.delete(widget.task!.id),
       "Couldn't delete the task. Try again.",
+    );
+  }
+
+  Future<void> _open(String link, String gone) async {
+    setState(() => _problem = null);
+    try {
+      if (await widget.openLink!(link)) return;
+      if (mounted) setState(() => _problem = gone);
+    } on CalendarFailure catch (error) {
+      debugPrint('Calendar: opening a link failed: $error');
+      if (mounted) setState(() => _problem = "Couldn't open it. Try again.");
+    }
+  }
+
+  /// Where the task came from.
+  Widget _source(String link) {
+    final (icon, label, gone) = link.startsWith('matrix:')
+        ? (
+            Icons.chat_bubble_outline,
+            'Open chat message',
+            'This message is no longer there.',
+          )
+        : (Icons.mail_outline, 'Open email', 'This email is no longer there.');
+    return ListTile(
+      contentPadding: EdgeInsets.zero,
+      leading: Icon(icon),
+      title: Text(label),
+      onTap: () => _open(link, gone),
     );
   }
 
@@ -342,6 +382,8 @@ class _TaskFormPageState extends State<TaskFormPage> {
             maxLines: 6,
             decoration: const InputDecoration(labelText: 'Notes'),
           ),
+          if (widget.task?.link case final link? when widget.openLink != null)
+            _source(link),
           if (_problem case final problem?)
             Padding(
               padding: const EdgeInsets.only(top: 16),
