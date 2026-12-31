@@ -1,0 +1,38 @@
+{
+  "_about": "What the app sends to the mail server's calendar, without calendar ids. numberinbox/platform keeps a copy in scripts/fixtures and sends it to a real server: change both together.",
+  "eventProperties": [
+    "@type", "id", "title", "description", "locations", "utcStart", "utcEnd", "showWithoutTime", "baseEventId",
+    "isOrigin", "participants", "organizerCalendarAddress", "status", "alerts"
+  ],
+  "addEvent": {
+    "@type": "Event", "title": "title", "description": "notes",
+    "alerts": {"reminder": {"@type": "Alert", "action": "display",
+      "trigger": {"@type": "OffsetTrigger", "offset": "-PT10M", "relativeTo": "start"}}},
+    "start": "2030-01-01T10:00:00", "timeZone": "Etc/UTC", "duration": "PT1H"
+  },
+  "addAllDayEvent": {
+    "@type": "Event", "title": "title",
+    "alerts": {"reminder": {"@type": "Alert", "action": "display",
+      "trigger": {"@type": "OffsetTrigger", "offset": "PT9H", "relativeTo": "start"}}},
+    "start": "2030-01-02T00:00:00", "duration": "P1D", "showWithoutTime": true
+  },
+  "changeTitleAndNotes": {"title": "title", "description": ""},
+  "changeToAllDay": {"start": "2030-01-03T00:00:00", "timeZone": null, "duration": "P1D", "showWithoutTime": true},
+  "changeToTimed": {"start": "2030-01-03T10:00:00", "timeZone": "Etc/UTC", "duration": "PT30M", "showWithoutTime": false},
+  "changeReminder": {"alerts": {"reminder": {"@type": "Alert", "action": "display",
+    "trigger": {"@type": "OffsetTrigger", "offset": "-PT1H", "relativeTo": "start"}}}},
+  "removeReminder": {"alerts": null},
+  "taskProperties": [
+    "@type", "id", "title", "description", "due", "timeZone", "showWithoutTime", "progress", "alerts"
+  ],
+  "addTask": {
+    "@type": "Task", "title": "title",
+    "alerts": {"reminder": {"@type": "Alert", "action": "display",
+      "trigger": {"@type": "OffsetTrigger", "offset": "-PT10M", "relativeTo": "end"}}},
+    "due": "2030-01-05T09:00:00", "timeZone": "Etc/UTC"
+  },
+  "addTaskForDate": {"@type": "Task", "title": "title", "due": "2030-01-05T00:00:00", "showWithoutTime": true},
+  "addTaskWithoutDate": {"@type": "Task", "title": "title"},
+  "finishTask": {"progress": "completed"},
+  "reopenTask": {"progress": null}
+}
