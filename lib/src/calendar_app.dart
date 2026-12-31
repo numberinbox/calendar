@@ -372,6 +372,7 @@ class _CalendarPageState extends State<_CalendarPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
+      centerTitle: true,
       title: SegmentedButton<_Section>(
         showSelectedIcon: false,
         segments: const [
