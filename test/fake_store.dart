@@ -6,6 +6,57 @@ class FakeStore implements CalendarStore {
   final ranges = <(DateTime, DateTime)>[];
   bool fails = false;
 
+  final taskList = <CalendarTask>[];
+  int _made = 0;
+
+  @override
+  Future<List<CalendarTask>> tasks() async {
+    if (fails) throw const CalendarFailure('http 500');
+    return [...taskList];
+  }
+
+  @override
+  Future<void> addTask({
+    required String title,
+    required String notes,
+    required TaskDue? due,
+    required Duration? reminder,
+  }) async {
+    if (fails) throw const CalendarFailure('overQuota');
+    taskList.add(
+      CalendarTask(
+        id: 'task${_made++}',
+        title: title,
+        notes: notes,
+        due: due,
+        done: false,
+        reminder: reminder,
+      ),
+    );
+  }
+
+  @override
+  Future<void> updateTask(
+    String id, {
+    String? title,
+    String? notes,
+    ({TaskDue? value})? due,
+    ({Duration? offset})? reminder,
+    bool? done,
+  }) async {
+    if (fails) throw const CalendarFailure('forbidden');
+    final at = taskList.indexWhere((task) => task.id == id);
+    final old = taskList[at];
+    taskList[at] = CalendarTask(
+      id: id,
+      title: title ?? old.title,
+      notes: notes ?? old.notes,
+      due: due == null ? old.due : due.value,
+      done: done ?? old.done,
+      reminder: reminder == null ? old.reminder : reminder.offset,
+    );
+  }
+
   @override
   Future<List<CalendarEntry>> events({
     required DateTime from,
@@ -76,6 +127,7 @@ class FakeStore implements CalendarStore {
 
   @override
   Future<void> delete(String seriesId) async {
+    if (!fails) taskList.removeWhere((task) => task.id == seriesId);
     await _change();
     deleted.add(seriesId);
     entries.removeWhere((e) => e.seriesId == seriesId);

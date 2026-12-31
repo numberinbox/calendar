@@ -1,4 +1,7 @@
 import 'package:numberinbox_calendar/src/calendar_store.dart';
+import 'package:numberinbox_calendar/src/calendar_task.dart';
+import 'package:timezone/data/latest.dart' as zones;
+import 'package:timezone/timezone.dart' as tz;
 
 /// Sends method calls to the mail server's calendar as one login, and returns
 /// their results in order. The host adds the account and the login. Throws
@@ -104,17 +107,123 @@ class JmapCalendarStore implements CalendarStore {
   }
 
   @override
+  Future<List<CalendarTask>> tasks() async {
+    final home = await _tasksCalendar();
+    if (home == null) return const [];
+    final responses = await calls([
+      (
+        'CalendarEvent/query',
+        {
+          'filter': {'inCalendar': home},
+        },
+      ),
+      (
+        'CalendarEvent/get',
+        {
+          '#ids': {
+            'resultOf': '0',
+            'name': 'CalendarEvent/query',
+            'path': '/ids',
+          },
+          'properties': [
+            '@type', 'id', 'title', 'description', 'due', 'timeZone', //
+            'showWithoutTime', 'progress', 'alerts',
+          ],
+        },
+      ),
+    ]);
+    return [
+      for (final task in responses.last['list'] as List)
+        if ((task as Map)['@type'] == 'Task') _task(task.cast()),
+    ];
+  }
+
+  @override
+  Future<void> addTask({
+    required String title,
+    required String notes,
+    required TaskDue? due,
+    required Duration? reminder,
+  }) async {
+    final when = _due(due)
+      ..removeWhere((_, value) => value == null || value == false);
+    final home = await _tasksCalendar() ?? await _makeTasksCalendar();
+    await _set(
+      create: {
+        '@type': 'Task',
+        'calendarIds': {home: true},
+        'title': title,
+        if (notes.isNotEmpty) 'description': notes,
+        if (reminder != null) 'alerts': _alerts(reminder, from: 'end'),
+        ...when,
+      },
+    );
+  }
+
+  @override
+  Future<void> updateTask(
+    String id, {
+    String? title,
+    String? notes,
+    ({TaskDue? value})? due,
+    ({Duration? offset})? reminder,
+    bool? done,
+  }) async {
+    final patch = {
+      'title': ?title,
+      'description': ?notes,
+      if (due != null) ..._due(due.value),
+      if (reminder != null)
+        'alerts': reminder.offset == null
+            ? null
+            : _alerts(reminder.offset!, from: 'end'),
+      if (done != null) 'progress': done ? 'completed' : null,
+    };
+    if (patch.isNotEmpty) await _set(update: {id: patch});
+  }
+
+  @override
   Future<void> delete(String seriesId) => _set(destroy: [seriesId]);
 
   @override
   Future<void> answer(String seriesId, String status) =>
       answerMeeting(seriesId, status);
 
-  Future<String> _defaultCalendar() async {
+  /// Tasks have a calendar of their own: the server cannot list by type.
+  static const _tasksName = 'Tasks';
+
+  Future<List<Map>> _calendars() async {
     final responses = await calls([
       ('Calendar/get', {'ids': null}),
     ]);
-    final list = (responses.single['list'] as List).cast<Map>();
+    return (responses.single['list'] as List).cast<Map>();
+  }
+
+  Future<String?> _tasksCalendar() async {
+    for (final calendar in await _calendars()) {
+      if (calendar['name'] == _tasksName) return calendar['id'] as String;
+    }
+    return null;
+  }
+
+  Future<String> _makeTasksCalendar() async {
+    final responses = await calls([
+      (
+        'Calendar/set',
+        {
+          'create': {
+            'new': {'name': _tasksName},
+          },
+        },
+      ),
+    ]);
+    final made = (responses.single['created'] as Map?)?['new'] as Map?;
+    if (made == null) throw const CalendarFailure('noCalendar');
+    return made['id'] as String;
+  }
+
+  Future<String> _defaultCalendar() async {
+    final list = await _calendars();
     if (list.isEmpty) throw const CalendarFailure('noCalendar');
     return list.firstWhere(
           (calendar) => calendar['isDefault'] == true,
@@ -176,6 +285,63 @@ class JmapCalendarStore implements CalendarStore {
     );
   }
 
+  static CalendarTask _task(Map<String, dynamic> task) {
+    final due = task['due'] as String?;
+    final allDay = task['showWithoutTime'] == true;
+    return CalendarTask(
+      id: task['id'] as String,
+      title: task['title'] as String? ?? '',
+      notes: task['description'] as String? ?? '',
+      due: due == null
+          ? null
+          : (
+              at: allDay
+                  ? DateTime.parse('${due.substring(0, 10)}T00:00:00Z')
+                  : _instant(due, task['timeZone'] as String?),
+              allDay: allDay,
+            ),
+      done: task['progress'] == 'completed',
+      reminder: _reminder(task['alerts'], from: 'end'),
+    );
+  }
+
+  /// The instant of [wall], a time on the clock in [zone]. Without a zone, or
+  /// with one not known here, it is the phone's clock.
+  static DateTime _instant(String wall, String? zone) {
+    if (zone == 'Etc/UTC') return DateTime.parse('${wall}Z');
+    final here = DateTime.parse(wall);
+    if (zone == null) return here.toUtc();
+    if (!tz.timeZoneDatabase.isInitialized) zones.initializeTimeZones();
+    final location = tz.timeZoneDatabase.locations[zone];
+    if (location == null) return here.toUtc();
+    return DateTime.fromMillisecondsSinceEpoch(
+      tz.TZDateTime(
+        location,
+        here.year,
+        here.month,
+        here.day,
+        here.hour,
+        here.minute,
+        here.second,
+      ).millisecondsSinceEpoch,
+      isUtc: true,
+    );
+  }
+
+  static Map<String, Object?> _due(TaskDue? due) {
+    if (due == null) {
+      return {'due': null, 'timeZone': null, 'showWithoutTime': false};
+    }
+    final at = due.allDay
+        ? DateTime.utc(due.at.year, due.at.month, due.at.day)
+        : due.at.toUtc();
+    return {
+      'due': _local(at),
+      'timeZone': due.allDay ? null : 'Etc/UTC',
+      'showWithoutTime': due.allDay,
+    };
+  }
+
   /// The key of [mailbox] among [participants].
   static String? _participant(Object? participants, String mailbox) {
     if (participants is! Map) return null;
@@ -206,25 +372,31 @@ class JmapCalendarStore implements CalendarStore {
     };
   }
 
-  /// One reminder, in place of any others.
-  static Map<String, Object?> _alerts(Duration offset) => {
+  /// One reminder, in place of any others, counted [from] an event's start or
+  /// a task's end, which is when it is due.
+  static Map<String, Object?> _alerts(
+    Duration offset, {
+    String from = 'start',
+  }) => {
     'reminder': {
       '@type': 'Alert',
       'trigger': {
         '@type': 'OffsetTrigger',
         'offset': '${offset.isNegative ? '-' : ''}${_duration(offset.abs())}',
-        'relativeTo': 'start',
+        'relativeTo': from,
       },
       'action': 'display',
     },
   };
 
-  /// The first reminder counted from the start. Other apps may set other kinds.
-  static Duration? _reminder(Object? alerts) {
+  /// The first reminder counted [from] that end. Other apps set other kinds.
+  static Duration? _reminder(Object? alerts, {String from = 'start'}) {
     if (alerts is! Map) return null;
     for (final alert in alerts.values) {
       final trigger = (alert as Map)['trigger'];
-      if (trigger is! Map || trigger['relativeTo'] == 'end') continue;
+      if (trigger is! Map || (trigger['relativeTo'] ?? 'start') != from) {
+        continue;
+      }
       final match = _offset.firstMatch('${trigger['offset']}');
       if (match == null) continue;
       int part(int group) => int.parse(match[group] ?? '0');

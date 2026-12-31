@@ -1,4 +1,6 @@
-/// Where the events of one signed-in account are kept. The host app provides it.
+import 'package:numberinbox_calendar/src/calendar_task.dart';
+
+/// Where the events and tasks of one signed-in account are kept. The host app provides it.
 ///
 /// Its methods throw [CalendarFailure] when they do not succeed.
 abstract interface class CalendarStore {
@@ -28,7 +30,27 @@ abstract interface class CalendarStore {
     ({Duration? offset})? reminder,
   });
 
-  /// Removes an event. Its guests or its organizer are told.
+  /// Every task, done or not.
+  Future<List<CalendarTask>> tasks();
+
+  Future<void> addTask({
+    required String title,
+    required String notes,
+    required TaskDue? due,
+    required Duration? reminder,
+  });
+
+  /// Changes what is given and leaves the rest.
+  Future<void> updateTask(
+    String id, {
+    String? title,
+    String? notes,
+    ({TaskDue? value})? due,
+    ({Duration? offset})? reminder,
+    bool? done,
+  });
+
+  /// Removes an event or a task. Guests or the organizer of an event are told.
   Future<void> delete(String seriesId);
 
   /// My answer to someone else's meeting: `accepted`, `tentative` or `declined`.
