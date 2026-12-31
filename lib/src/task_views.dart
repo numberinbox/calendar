@@ -130,6 +130,9 @@ class _TaskFormPageState extends State<TaskFormPage> {
   bool _saving = false;
   String? _problem;
 
+  /// Why the link did not open, said on the link itself.
+  String? _linkProblem;
+
   @override
   void dispose() {
     _title.dispose();
@@ -256,13 +259,15 @@ class _TaskFormPageState extends State<TaskFormPage> {
   }
 
   Future<void> _open(String link, String gone) async {
-    setState(() => _problem = null);
+    setState(() => _linkProblem = null);
     try {
       if (await widget.openLink!(link)) return;
-      if (mounted) setState(() => _problem = gone);
+      if (mounted) setState(() => _linkProblem = gone);
     } on CalendarFailure catch (error) {
       debugPrint('Calendar: opening a link failed: $error');
-      if (mounted) setState(() => _problem = "Couldn't open it. Try again.");
+      if (mounted) {
+        setState(() => _linkProblem = "Couldn't open it. Try again.");
+      }
     }
   }
 
@@ -279,6 +284,13 @@ class _TaskFormPageState extends State<TaskFormPage> {
       contentPadding: EdgeInsets.zero,
       leading: Icon(icon),
       title: Text(label),
+      subtitle: switch (_linkProblem) {
+        final problem? => Text(
+          problem,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+        null => null,
+      },
       onTap: () => _open(link, gone),
     );
   }
