@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:numberinbox_calendar/src/calendar_store.dart';
+import 'package:numberinbox_calendar/src/calendar_task.dart';
 import 'package:numberinbox_calendar/src/reminder_plan.dart';
 import 'package:timezone/timezone.dart' as tz;
 
@@ -43,9 +44,10 @@ class ReminderKeeper {
         from: from.subtract(const Duration(days: 1)).toUtc(),
         to: from.add(const Duration(days: 32)).toUtc(),
       );
+      final tasks = await store.tasks();
       if (cleared != _cleared) return;
       final plan = planReminders(
-        entries,
+        [...entries, ...tasks.map(asEntry).nonNulls],
         now: now(),
         use24HourClock: PlatformDispatcher.instance.alwaysUse24HourFormat,
       );

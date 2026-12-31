@@ -20,6 +20,7 @@ String describeReminder(
   BuildContext context,
   Duration? offset, {
   required bool allDay,
+  bool task = false,
 }) {
   if (offset == null) return 'None';
   if (allDay &&
@@ -33,7 +34,7 @@ String describeReminder(
     );
     return '${offset.isNegative ? 'The day before' : 'On the day'} at $words';
   }
-  if (offset == Duration.zero) return 'At the start';
+  if (offset == Duration.zero) return task ? 'When it is due' : 'At the start';
   final length = offset.abs();
   final (count, unit) = length.inMinutes % (24 * 60) == 0
       ? (length.inDays, 'day')
@@ -50,7 +51,11 @@ class ReminderPicker extends StatelessWidget {
     required this.value,
     required this.allDay,
     required this.onChanged,
+    this.task = false,
   });
+
+  /// Counted from when a task is due, not from an event's start.
+  final bool task;
 
   final Duration? value;
   final bool allDay;
@@ -76,7 +81,9 @@ class ReminderPicker extends StatelessWidget {
           // Without the rows' padding, which the one-line field would cut.
           selectedItemBuilder: (context) => [
             for (final offset in offered)
-              Text(describeReminder(context, offset, allDay: allDay)),
+              Text(
+                describeReminder(context, offset, allDay: allDay, task: task),
+              ),
           ],
           items: [
             for (final offset in offered)
@@ -85,7 +92,12 @@ class ReminderPicker extends StatelessWidget {
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   child: Text(
-                    describeReminder(context, offset, allDay: allDay),
+                    describeReminder(
+                      context,
+                      offset,
+                      allDay: allDay,
+                      task: task,
+                    ),
                   ),
                 ),
               ),

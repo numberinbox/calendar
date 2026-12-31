@@ -83,6 +83,7 @@ class CalendarEntry {
     this.hasGuests = false,
     this.cancelled = false,
     this.reminder,
+    this.task,
   });
 
   final String id;
@@ -113,4 +114,7 @@ class CalendarEntry {
   /// When to remind, counted from [start]: negative is before it. An all-day
   /// event starts at midnight here.
   final Duration? reminder;
+
+  /// The task this is, when it is not an event.
+  final CalendarTask? task;
 }

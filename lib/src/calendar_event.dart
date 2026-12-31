@@ -17,7 +17,9 @@ class AppEvent extends KalenderEvent {
   String get title => entry.title.isEmpty ? '(No title)' : entry.title;
 
   /// Why I will not be there, shown crossed out; null when I may be.
-  String? get notAttending => entry.cancelled
+  String? get notAttending => (entry.task?.done ?? false)
+      ? 'Done'
+      : entry.cancelled
       ? 'Cancelled'
       : entry.answer == 'declined'
       ? 'Declined'
@@ -58,6 +60,8 @@ String describeTime(BuildContext context, CalendarEntry entry) {
     return last.isAfter(first) ? '${day(first)} – ${day(last)}' : day(first);
   }
   final start = entry.start.toLocal();
+  // A task is due at a time; it has no length.
+  if (entry.task != null) return '${day(start)}, ${time(start)}';
   final end = entry.end.toLocal();
   final until = DateUtils.isSameDay(start, end)
       ? time(end)

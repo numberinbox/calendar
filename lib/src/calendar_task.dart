@@ -1,3 +1,5 @@
+import 'package:numberinbox_calendar/src/calendar_store.dart';
+
 /// When a task is due: a UTC instant, or for a date alone midnight UTC of it.
 typedef TaskDue = ({DateTime at, bool allDay});
 
@@ -20,6 +22,27 @@ class CalendarTask {
   /// When to remind, counted from [due]: negative is before it. A date alone
   /// counts from its midnight here.
   final Duration? reminder;
+}
+
+/// How a dated task stands in the calendar and reminds; null without a date.
+CalendarEntry? asEntry(CalendarTask task) {
+  final due = task.due;
+  if (due == null) return null;
+  return CalendarEntry(
+    id: task.id,
+    title: task.title,
+    notes: task.notes,
+    location: '',
+    start: due.at,
+    end: due.at.add(
+      due.allDay ? const Duration(days: 1) : const Duration(minutes: 30),
+    ),
+    allDay: due.allDay,
+    repeats: false,
+    seriesId: task.id,
+    reminder: task.done ? null : task.reminder,
+    task: task,
+  );
 }
 
 /// Where a task is listed, in the order shown.

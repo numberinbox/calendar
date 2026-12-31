@@ -4,6 +4,8 @@ import 'package:numberinbox_calendar/src/calendar_brand.dart';
 import 'package:numberinbox_calendar/src/calendar_event.dart';
 import 'package:numberinbox_calendar/src/event_pages.dart';
 import 'package:numberinbox_calendar/src/calendar_store.dart';
+import 'package:numberinbox_calendar/src/calendar_task.dart';
+import 'package:numberinbox_calendar/src/task_views.dart';
 import 'package:numberinbox_calendar/src/reminder_keeper.dart';
 
 /// The calendar kept in [store], with its own pages and back button.
@@ -69,6 +71,8 @@ class _CalendarPage extends StatefulWidget {
 
 enum _Mode { upcoming, month }
 
+enum _Section { calendar, tasks }
+
 class _CalendarPageState extends State<_CalendarPage> {
   /// How far the upcoming list looks.
   static const _ahead = 90;
@@ -94,6 +98,12 @@ class _CalendarPageState extends State<_CalendarPage> {
   final _events = DefaultEventsController();
 
   _Mode _mode = _Mode.upcoming;
+  _Section _section = _Section.calendar;
+  List<CalendarTask> _tasks = const [];
+
+  /// Why the last tick was not saved.
+  String? _problem;
+  final _ticking = <String>{};
   bool _loading = false;
   bool _failed = false;
   bool _empty = false;
@@ -138,25 +148,38 @@ class _CalendarPageState extends State<_CalendarPage> {
     setState(() {
       _loading = true;
       _failed = false;
+      _problem = null;
     });
     final shown = _mode == _Mode.month
         ? _controller.visibleDateTimeRange.value
         : _upcoming.dateTimeRange;
     try {
       // A day more on each side: all-day events are stored as UTC days.
-      final entries = await widget.store.events(
-        from: DateUtils.addDaysToDate(shown.start, -1).toUtc(),
-        to: DateUtils.addDaysToDate(shown.end, 1).toUtc(),
-      );
+      final (events, tasks) = await (
+        widget.store.events(
+          from: DateUtils.addDaysToDate(shown.start, -1).toUtc(),
+          to: DateUtils.addDaysToDate(shown.end, 1).toUtc(),
+        ),
+        widget.store.tasks(),
+      ).wait;
       if (!mounted || request != _latest) return;
+      final dated = tasks.map(asEntry).nonNulls.toList();
+      final entries = [...events, ...dated];
       _events.clearEvents();
       _events.addEvents([for (final entry in entries) AppEvent(entry)]);
       setState(() {
         _loading = false;
-        _empty = entries.isEmpty;
+        _tasks = tasks;
+        _empty =
+            events.isEmpty &&
+            !dated.any((entry) => entry.end.isAfter(shown.start));
       });
       _show(entries);
-    } catch (error) {
+    } catch (caught) {
+      // Of two requests made together, one failure tells enough.
+      final error = caught is ParallelWaitError
+          ? (caught.errors.$1 ?? caught.errors.$2)!.error
+          : caught;
       // A CalendarFailure carries only a reason; anything else, its type.
       debugPrint(
         'Calendar: loading failed: '
@@ -189,23 +212,63 @@ class _CalendarPageState extends State<_CalendarPage> {
   }
 
   void _switch(_Mode mode) {
-    setState(() => _mode = mode);
+    setState(() {
+      _mode = mode;
+      _section = _Section.calendar;
+    });
     _controller.viewConfiguration = mode == _Mode.month ? _month : _upcoming;
     _load();
   }
 
-  void _open(KalenderEvent event) => Navigator.of(context).push(
-    MaterialPageRoute<void>(
-      builder: (_) => EventDetailsPage(
-        event: event as AppEvent,
-        store: widget.store,
-        onChanged: () {
-          _remind();
-          if (mounted) _load();
-        },
+  void _open(KalenderEvent event) {
+    final shown = event as AppEvent;
+    if (shown.entry.task case final task?) {
+      _editTask(task);
+      return;
+    }
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => EventDetailsPage(
+          event: shown,
+          store: widget.store,
+          onChanged: () {
+            _remind();
+            if (mounted) _load();
+          },
+        ),
       ),
-    ),
-  );
+    );
+  }
+
+  /// A new task, or changes to [task].
+  Future<void> _editTask([CalendarTask? task]) async {
+    final changed = await Navigator.of(context).push(
+      MaterialPageRoute<bool>(
+        builder: (_) =>
+            TaskFormPage(store: widget.store, now: widget.now(), task: task),
+      ),
+    );
+    if (changed != true) return;
+    _remind();
+    if (mounted) await _load();
+  }
+
+  Future<void> _setDone(CalendarTask task, bool done) async {
+    if (!_ticking.add(task.id)) return;
+    setState(() => _problem = null);
+    try {
+      await widget.store.updateTask(task.id, done: done);
+      _remind();
+      if (mounted) await _load();
+    } on CalendarFailure catch (error) {
+      debugPrint('Calendar: saving a task failed: $error');
+      if (mounted) {
+        setState(() => _problem = "Couldn't save the task. Try again.");
+      }
+    } finally {
+      _ticking.remove(task.id);
+    }
+  }
 
   Future<void> _add() async {
     final added = await Navigator.of(context).push(
@@ -242,8 +305,26 @@ class _CalendarPageState extends State<_CalendarPage> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            shown.title,
+          Text.rich(
+            TextSpan(
+              children: [
+                if (shown.entry.task != null)
+                  WidgetSpan(
+                    alignment: PlaceholderAlignment.middle,
+                    child: Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 2),
+                      child: Icon(
+                        shown.entry.task!.done
+                            ? Icons.check_box_outlined
+                            : Icons.check_box_outline_blank,
+                        size: time ? 15 : 11,
+                        color: style.color,
+                      ),
+                    ),
+                  ),
+                TextSpan(text: shown.title),
+              ],
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: style.copyWith(fontSize: time ? 15 : 11),
@@ -291,7 +372,18 @@ class _CalendarPageState extends State<_CalendarPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
-      title: const Text('Calendar'),
+      title: SegmentedButton<_Section>(
+        showSelectedIcon: false,
+        segments: const [
+          ButtonSegment(value: _Section.calendar, label: WholeWord('Calendar')),
+          ButtonSegment(value: _Section.tasks, label: WholeWord('Tasks')),
+        ],
+        selected: {_section},
+        onSelectionChanged: (selected) {
+          setState(() => _section = selected.single);
+          _load();
+        },
+      ),
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(4),
         child: SizedBox(
@@ -301,8 +393,8 @@ class _CalendarPageState extends State<_CalendarPage> {
       ),
     ),
     floatingActionButton: FloatingActionButton(
-      tooltip: 'New event',
-      onPressed: _add,
+      tooltip: _section == _Section.tasks ? 'New task' : 'New event',
+      onPressed: _section == _Section.tasks ? _editTask : _add,
       backgroundColor: Colors.transparent,
       foregroundColor: Colors.white,
       clipBehavior: Clip.antiAlias,
@@ -315,94 +407,115 @@ class _CalendarPageState extends State<_CalendarPage> {
         child: const Center(child: Icon(Icons.add)),
       ),
     ),
-    body: Column(
+    body: _section == _Section.tasks ? _taskBody() : _calendarBody(),
+  );
+
+  Widget _failure(String message) => Padding(
+    padding: const EdgeInsets.symmetric(horizontal: 16),
+    // The button goes below the message when both do not fit.
+    child: OverflowBar(
+      alignment: MainAxisAlignment.spaceBetween,
+      overflowAlignment: OverflowBarAlignment.end,
       children: [
-        Padding(
-          padding: const EdgeInsets.all(8),
-          child: SegmentedButton<_Mode>(
-            segments: const [
-              ButtonSegment(
-                value: _Mode.upcoming,
-                label: WholeWord('Upcoming'),
-              ),
-              ButtonSegment(value: _Mode.month, label: WholeWord('Month')),
-            ],
-            selected: {_mode},
-            onSelectionChanged: (selected) => _switch(selected.single),
-          ),
-        ),
-        if (_mode == _Mode.month) _monthTitle(),
-        if (_failed)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            // The button goes below the message when both do not fit.
-            child: OverflowBar(
-              alignment: MainAxisAlignment.spaceBetween,
-              overflowAlignment: OverflowBarAlignment.end,
-              children: [
-                Text(
-                  "Couldn't load your calendar.",
-                  style: Theme.of(context).textTheme.bodyLarge,
-                ),
-                TextButton(onPressed: _load, child: const Text('Try again')),
-              ],
-            ),
-          ),
-        if (_mode == _Mode.upcoming && _empty && !_loading && !_failed)
-          const Padding(
-            padding: EdgeInsets.all(16),
-            child: Text('No upcoming events'),
-          ),
-        Expanded(
-          child: KalenderView(
-            eventsController: _events,
-            kalenderController: _controller,
-            // Events are changed by their forms only.
-            interaction: KalenderInteraction(
-              allowResizing: false,
-              allowRescheduling: false,
-              allowEventCreation: false,
-            ),
-            callbacks: KalenderCallbacks(onEventTapped: _open),
-            components: KalenderComponents(
-              monthComponents: MonthComponents(
-                headerComponents: MonthHeaderComponents(
-                  // Full day names wrap on a phone.
-                  weekDayHeaderStringBuilder: (context, date) => const [
-                    'Mon',
-                    'Tue',
-                    'Wed',
-                    'Thu',
-                    'Fri',
-                    'Sat',
-                    'Sun',
-                  ][date.weekday - 1],
-                ),
-              ),
-            ),
-            views: [
-              MonthViewParts(
-                body: MonthBody(
-                  tileComponents: TileComponents(
-                    tileBuilder: (context, event, _) => _tile(context, event),
-                  ),
-                ),
-              ),
-              ScheduleViewParts(
-                body: ScheduleBody(
-                  configuration: ScheduleBodyConfiguration(
-                    emptyDay: EmptyDayBehavior.hide,
-                  ),
-                  tileComponents: ScheduleTileComponents(
-                    tileBuilder: (context, event, _) =>
-                        _tile(context, event, time: true),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
+        Text(message, style: Theme.of(context).textTheme.bodyLarge),
+        TextButton(onPressed: _load, child: const Text('Try again')),
       ],
     ),
+  );
+
+  Widget _taskBody() => Column(
+    children: [
+      if (_failed) _failure("Couldn't load your tasks."),
+      if (_problem case final problem?)
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: Text(
+            problem,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        ),
+      if (_tasks.isEmpty && !_loading && !_failed)
+        const Padding(padding: EdgeInsets.all(16), child: Text('No tasks')),
+      Expanded(
+        child: TaskList(
+          tasks: _tasks,
+          now: widget.now(),
+          onOpen: _editTask,
+          onDone: _setDone,
+        ),
+      ),
+    ],
+  );
+
+  Widget _calendarBody() => Column(
+    children: [
+      Padding(
+        padding: const EdgeInsets.all(8),
+        child: SegmentedButton<_Mode>(
+          segments: const [
+            ButtonSegment(value: _Mode.upcoming, label: WholeWord('Upcoming')),
+            ButtonSegment(value: _Mode.month, label: WholeWord('Month')),
+          ],
+          selected: {_mode},
+          onSelectionChanged: (selected) => _switch(selected.single),
+        ),
+      ),
+      if (_mode == _Mode.month) _monthTitle(),
+      if (_failed) _failure("Couldn't load your calendar."),
+      if (_mode == _Mode.upcoming && _empty && !_loading && !_failed)
+        const Padding(
+          padding: EdgeInsets.all(16),
+          child: Text('No upcoming events'),
+        ),
+      Expanded(
+        child: KalenderView(
+          eventsController: _events,
+          kalenderController: _controller,
+          // Events are changed by their forms only.
+          interaction: KalenderInteraction(
+            allowResizing: false,
+            allowRescheduling: false,
+            allowEventCreation: false,
+          ),
+          callbacks: KalenderCallbacks(onEventTapped: _open),
+          components: KalenderComponents(
+            monthComponents: MonthComponents(
+              headerComponents: MonthHeaderComponents(
+                // Full day names wrap on a phone.
+                weekDayHeaderStringBuilder: (context, date) => const [
+                  'Mon',
+                  'Tue',
+                  'Wed',
+                  'Thu',
+                  'Fri',
+                  'Sat',
+                  'Sun',
+                ][date.weekday - 1],
+              ),
+            ),
+          ),
+          views: [
+            MonthViewParts(
+              body: MonthBody(
+                tileComponents: TileComponents(
+                  tileBuilder: (context, event, _) => _tile(context, event),
+                ),
+              ),
+            ),
+            ScheduleViewParts(
+              body: ScheduleBody(
+                configuration: ScheduleBodyConfiguration(
+                  emptyDay: EmptyDayBehavior.hide,
+                ),
+                tileComponents: ScheduleTileComponents(
+                  tileBuilder: (context, event, _) =>
+                      _tile(context, event, time: true),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ],
   );
 }

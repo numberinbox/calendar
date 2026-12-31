@@ -78,12 +78,14 @@ List<PlannedReminder> planReminders(
         eventId: entry.id,
         title: entry.title.isEmpty ? '(No title)' : entry.title,
         body: [
-          entry.allDay
-              ? 'All day'
-              : const DefaultMaterialLocalizations().formatTimeOfDay(
-                  TimeOfDay.fromDateTime(start.toLocal()),
-                  alwaysUse24HourFormat: use24HourClock,
-                ),
+          if (entry.task != null) 'Task',
+          if (!entry.allDay)
+            const DefaultMaterialLocalizations().formatTimeOfDay(
+              TimeOfDay.fromDateTime(start.toLocal()),
+              alwaysUse24HourFormat: use24HourClock,
+            )
+          else if (entry.task == null)
+            'All day',
           if (entry.location.isNotEmpty) entry.location,
         ].join(' · '),
         at: at.toUtc(),

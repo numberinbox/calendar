@@ -71,6 +71,31 @@ void main() {
     }
   });
 
+  testWidgets('with the largest text, the task screens fit', (tester) async {
+    server.taskList.add(
+      CalendarTask(
+        id: 'long',
+        title: 'Collect the parcel from the post office before it goes back',
+        notes: '',
+        due: (at: DateTime.utc(2027, 1, 5, 17, 30), allDay: false),
+        done: false,
+      ),
+    );
+    await pump(tester, textScale: 3.1);
+    for (final label in ['Calendar', 'Tasks']) {
+      expect(lines(tester, label), 1, reason: label);
+    }
+    await tester.tap(find.text('Tasks'));
+    await tester.pumpAndSettle();
+    // The row is taller than the screen, so its middle is out of sight.
+    await tester.tapAt(
+      tester.getTopLeft(find.textContaining('Collect')) + const Offset(8, 8),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Edit task'), findsOneWidget);
+    // An overflow would have failed the test by now.
+  });
+
   testWidgets('with the largest text, Upcoming and Month stay whole', (
     tester,
   ) async {
