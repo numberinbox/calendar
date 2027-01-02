@@ -73,11 +73,16 @@ class JmapCalendarStore implements CalendarStore {
     required bool allDay,
     required String notes,
     required Duration? reminder,
+    List<String> guests = const [],
   }) async {
     final when = _when(start, end, allDay)
       ..removeWhere((_, value) => value == null || value == false);
+    final invitation = guests.isEmpty
+        ? null
+        : _invitation(await address(), guests);
     await _set(
       create: {
+        ...?invitation,
         '@type': 'Event',
         'calendarIds': {await _defaultCalendar(): true},
         'title': title,
@@ -95,6 +100,7 @@ class JmapCalendarStore implements CalendarStore {
     String? notes,
     ({DateTime start, DateTime end, bool allDay})? times,
     ({Duration? offset})? reminder,
+    ({List<String> added, List<String> removed})? guests,
   }) async {
     final patch = {
       'title': ?title,
@@ -102,9 +108,49 @@ class JmapCalendarStore implements CalendarStore {
       if (times != null) ..._when(times.start, times.end, times.allDay),
       if (reminder != null)
         'alerts': reminder.offset == null ? null : _alerts(reminder.offset!),
+      if (guests != null) ...await _guestChanges(seriesId, guests),
     };
     if (patch.isNotEmpty) await _set(update: {seriesId: patch});
   }
+
+  /// What invites and uninvites. One change for each guest, so the others keep
+  /// their answers.
+  Future<Map<String, Object?>> _guestChanges(
+    String seriesId,
+    ({List<String> added, List<String> removed}) guests,
+  ) async {
+    final mailbox = await address();
+    final responses = await calls([
+      (
+        'CalendarEvent/get',
+        {
+          'ids': [seriesId],
+          'properties': ['id', 'participants'],
+        },
+      ),
+    ]);
+    final event = (responses.single['list'] as List).firstOrNull as Map?;
+    if (event == null) throw const CalendarFailure('notFound');
+    final participants = event['participants'];
+    if (participants is! Map || participants.isEmpty) {
+      return _invitation(mailbox, guests.added);
+    }
+    return {
+      for (final number in guests.removed)
+        if (_participant(participants, _addressOf(number, mailbox))
+            case final key?)
+          'participants/${_pointer(key)}': null,
+      for (final number in _others(guests.added, mailbox))
+        if (_participant(participants, _addressOf(number, mailbox)) == null)
+          'participants/${_guestKey(number)}': _guest(
+            _addressOf(number, mailbox),
+          ),
+    };
+  }
+
+  /// A key as a part of a patch's path.
+  static String _pointer(String key) =>
+      key.replaceAll('~', '~0').replaceAll('/', '~1');
 
   @override
   Future<List<CalendarTask>> tasks() async {
@@ -286,6 +332,15 @@ class JmapCalendarStore implements CalendarStore {
           : (participants as Map)[key]['participationStatus'] as String?,
       hasGuests:
           participants is Map && participants.keys.any((other) => other != key),
+      guests: [
+        if (mine && participants is Map)
+          for (final MapEntry(key: other, :value) in participants.entries)
+            if (other != key)
+              Guest(
+                _numberOf((value as Map)['calendarAddress'], mailbox),
+                answer: value['participationStatus'] as String?,
+              ),
+      ],
       cancelled: event['status'] == 'cancelled',
       reminder: _reminder(event['alerts']),
     );
@@ -370,6 +425,68 @@ class JmapCalendarStore implements CalendarStore {
       }
     }
     return null;
+  }
+
+  static String _addressOf(String number, String mailbox) =>
+      number.contains('@')
+      ? number
+      : '$number${mailbox.substring(mailbox.lastIndexOf('@'))}';
+
+  static String _guestKey(String number) =>
+      'g${number.replaceAll(RegExp('[^A-Za-z0-9]'), '')}';
+
+  static Map<String, Object?> _guest(String address) => {
+    '@type': 'Participant',
+    'calendarAddress': 'mailto:$address',
+    'roles': {'attendee': true},
+    'participationStatus': 'needs-action',
+    'expectReply': true,
+  };
+
+  /// What makes an event without guests one that [mailbox] invites [numbers] to.
+  /// Empty when there is nobody but me to invite.
+  static Map<String, Object?> _invitation(
+    String mailbox,
+    List<String> numbers,
+  ) {
+    final others = _others(numbers, mailbox);
+    if (others.isEmpty) return {};
+    return {
+      'organizerCalendarAddress': 'mailto:$mailbox',
+      'participants': {
+        'me': {
+          '@type': 'Participant',
+          'calendarAddress': 'mailto:$mailbox',
+          'roles': {'owner': true, 'attendee': true},
+          'participationStatus': 'accepted',
+        },
+        for (final number in others)
+          _guestKey(number): _guest(_addressOf(number, mailbox)),
+      },
+    };
+  }
+
+  /// [numbers] once each, without mine.
+  static Iterable<String> _others(List<String> numbers, String mailbox) =>
+      numbers.toSet().where(
+        (number) =>
+            _addressOf(number, mailbox).toLowerCase() != mailbox.toLowerCase(),
+      );
+
+  /// The phone number behind [calendarAddress], when it is one of [mailbox]'s
+  /// own domain, and else the whole address.
+  static String _numberOf(Object? calendarAddress, String mailbox) {
+    final address = '$calendarAddress'.replaceFirst(
+      RegExp('^mailto:', caseSensitive: false),
+      '',
+    );
+    final at = address.lastIndexOf('@');
+    final ours =
+        at > 0 &&
+        address.startsWith('+') &&
+        address.substring(at).toLowerCase() ==
+            mailbox.substring(mailbox.lastIndexOf('@')).toLowerCase();
+    return ours ? address.substring(0, at) : address;
   }
 
   /// A timed event is kept in UTC; an all-day one by its dates alone.

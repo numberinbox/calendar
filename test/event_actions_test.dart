@@ -212,7 +212,7 @@ void main() {
     testWidgets('with guests, the form says they will hear', (tester) async {
       put('Review', hasGuests: true);
       await edit(tester, 'Review');
-      expect(find.textContaining('Guests will get'), findsOneWidget);
+      expect(find.text('Guests will be told of the change.'), findsOneWidget);
     });
   });
 

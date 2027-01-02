@@ -78,8 +78,10 @@ class FakeStore implements CalendarStore {
     required bool allDay,
     required String notes,
     required Duration? reminder,
+    List<String> guests = const [],
   }) async {
     if (fails) throw const CalendarFailure('overQuota');
+    invited.add(guests);
     entries.add(
       entry(
         title,
@@ -107,6 +109,11 @@ class FakeStore implements CalendarStore {
   final deleted = <String>[];
   final answers = <(String, String)>[];
 
+  /// The guests of each new event, and of each change to them.
+  final invited = <List<String>>[];
+  final guestChanges =
+      <(String, ({List<String> added, List<String> removed}))>[];
+
   /// When set, changes wait for it.
   Future<void>? wait;
 
@@ -122,8 +129,10 @@ class FakeStore implements CalendarStore {
     String? notes,
     ({DateTime start, DateTime end, bool allDay})? times,
     ({Duration? offset})? reminder,
+    ({List<String> added, List<String> removed})? guests,
   }) async {
     await _change();
+    if (guests != null) guestChanges.add((seriesId, guests));
     if (reminder != null) reminders.add((seriesId, reminder.offset));
     updates.add((seriesId, title, notes, times));
   }
@@ -154,6 +163,7 @@ CalendarEntry entry(
   bool mine = true,
   String? answer,
   bool hasGuests = false,
+  List<Guest> guests = const [],
   bool cancelled = false,
   Duration? reminder,
 }) => CalendarEntry(
@@ -168,7 +178,8 @@ CalendarEntry entry(
   seriesId: title,
   mine: mine,
   answer: answer,
-  hasGuests: hasGuests,
+  hasGuests: hasGuests || guests.isNotEmpty,
+  guests: guests,
   cancelled: cancelled,
   reminder: reminder,
 );

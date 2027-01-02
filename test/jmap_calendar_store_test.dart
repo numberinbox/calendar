@@ -329,6 +329,148 @@ void main() {
     );
   });
 
+  test(
+    'my event lists who is invited, without me, and their answers',
+    () async {
+      Map<String, Object?> who(String address, String answer) => {
+        'calendarAddress': 'mailto:$address',
+        'participationStatus': answer,
+      };
+      Future<CalendarEntry> read({required bool mine}) async => (await listing([
+        {
+          'id': 'e',
+          'utcStart': '2030-01-01T10:00:00Z',
+          'utcEnd': '2030-01-01T11:00:00Z',
+          'isOrigin': mine,
+          'participants': {
+            'a': who(me.toUpperCase(), 'accepted'),
+            'b': who('+12125550133@numberinbox.test', 'tentative'),
+            'c': who('dana@example.com', 'needs-action'),
+          },
+        },
+      ]).store.events(from: DateTime(2030), to: DateTime(2031))).single;
+
+      expect((await read(mine: true)).guests, const [
+        Guest('+12125550133', answer: 'tentative'),
+        Guest('dana@example.com', answer: 'needs-action'),
+      ]);
+      // Someone else's meeting is not mine to list.
+      expect((await read(mine: false)).guests, isEmpty);
+    },
+  );
+
+  test('a new event with guests names me organizer and invites them', () async {
+    final server = adding();
+    await server.store.add(
+      title: 'Lunch',
+      start: DateTime.utc(2030, 1, 1, 10),
+      end: DateTime.utc(2030, 1, 1, 11),
+      allDay: false,
+      notes: '',
+      reminder: null,
+      guests: ['+12125550133'],
+    );
+
+    final event = server.sent['create']['new'] as Map;
+    expect(event['organizerCalendarAddress'], 'mailto:$me');
+    expect(event['participants'], {
+      'me': {
+        '@type': 'Participant',
+        'calendarAddress': 'mailto:$me',
+        'roles': {'owner': true, 'attendee': true},
+        'participationStatus': 'accepted',
+      },
+      'g12125550133': {
+        '@type': 'Participant',
+        'calendarAddress': 'mailto:+12125550133@numberinbox.test',
+        'roles': {'attendee': true},
+        'participationStatus': 'needs-action',
+        'expectReply': true,
+      },
+    });
+    expect(server.sent['sendSchedulingMessages'], true);
+  });
+
+  /// A server holding one event with [participants].
+  FakeJmap holding(Map<String, Object?>? participants) => FakeJmap({
+    'CalendarEvent/get': (_) => {
+      'list': [
+        {
+          'id': 'e',
+          'participants': ?participants,
+          if (participants != null) 'organizerCalendarAddress': 'mailto:$me',
+        },
+      ],
+    },
+    'CalendarEvent/set': (_) => {
+      'updated': {'e': null},
+    },
+  });
+
+  Map<String, Object?> invited(String address) => {
+    'calendarAddress': 'mailto:$address',
+  };
+
+  test('the first guests of an event make me its organizer', () async {
+    final server = holding(null);
+    await server.store.update(
+      'e',
+      guests: (added: ['+12125550133'], removed: []),
+    );
+
+    final patch = server.sent['update']['e'] as Map;
+    expect(patch.keys, ['organizerCalendarAddress', 'participants']);
+    expect(patch['organizerCalendarAddress'], 'mailto:$me');
+    expect((patch['participants'] as Map).keys, ['me', 'g12125550133']);
+  });
+
+  test('a change of guests touches only those guests', () async {
+    final server = holding({
+      'me': invited(me),
+      'a/b': invited('+12125550133@numberinbox.test'),
+      'c': invited('+12125550134@numberinbox.test'),
+    });
+    await server.store.update(
+      'e',
+      guests: (added: ['+12125550135'], removed: ['+12125550133']),
+    );
+
+    final patch = server.sent['update']['e'] as Map;
+    expect(patch.keys, ['participants/a~1b', 'participants/g12125550135']);
+    expect(patch['participants/a~1b'], isNull);
+    expect(
+      (patch['participants/g12125550135'] as Map)['calendarAddress'],
+      'mailto:+12125550135@numberinbox.test',
+    );
+  });
+
+  test('nobody is invited twice, and I am not a guest of my own', () async {
+    const mine = '+12125550132';
+    final server = adding();
+    await server.store.add(
+      title: 'Lunch',
+      start: DateTime.utc(2030, 1, 1, 10),
+      end: DateTime.utc(2030, 1, 1, 11),
+      allDay: false,
+      notes: '',
+      reminder: null,
+      guests: [mine],
+    );
+    final event = server.sent['create']['new'] as Map;
+    expect(event, isNot(contains('participants')));
+
+    // Already invited: nothing left to send, so nothing is sent.
+    final held = holding({
+      'me': invited(me),
+      'x': invited('+12125550133@numberinbox.test'),
+    });
+    await held.store.update(
+      'e',
+      guests: (added: ['+12125550133', mine], removed: []),
+    );
+    expect(held.calls.map((call) => call.$1), ['CalendarEvent/get']);
+  });
+
   test('an answer goes to the host', () async {
     final server = FakeJmap({});
     await server.store.answer('base', 'declined');

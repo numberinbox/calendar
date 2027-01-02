@@ -19,6 +19,7 @@ abstract interface class CalendarStore {
     required bool allDay,
     required String notes,
     required Duration? reminder,
+    List<String> guests = const [],
   });
 
   /// Changes what is given and leaves the rest.
@@ -28,6 +29,7 @@ abstract interface class CalendarStore {
     String? notes,
     ({DateTime start, DateTime end, bool allDay})? times,
     ({Duration? offset})? reminder,
+    ({List<String> added, List<String> removed})? guests,
   });
 
   /// Every task, done or not.
@@ -68,6 +70,27 @@ class CalendarFailure implements Exception {
   String toString() => 'CalendarFailure($reason)';
 }
 
+/// Someone invited to my event, by phone number. [number] is the whole address
+/// of someone who has none here.
+class Guest {
+  const Guest(this.number, {this.answer});
+
+  final String number;
+
+  /// `accepted`, `tentative`, `declined`, or `needs-action`.
+  final String? answer;
+
+  @override
+  bool operator ==(Object other) =>
+      other is Guest && other.number == number && other.answer == answer;
+
+  @override
+  int get hashCode => Object.hash(number, answer);
+
+  @override
+  String toString() => 'Guest($number, $answer)';
+}
+
 class CalendarEntry {
   const CalendarEntry({
     required this.id,
@@ -82,6 +105,7 @@ class CalendarEntry {
     this.mine = false,
     this.answer,
     this.hasGuests = false,
+    this.guests = const [],
     this.cancelled = false,
     this.reminder,
     this.task,
@@ -110,6 +134,9 @@ class CalendarEntry {
 
   /// Others hear about a change or a removal.
   final bool hasGuests;
+
+  /// Who is invited, on an event of mine.
+  final List<Guest> guests;
   final bool cancelled;
 
   /// When to remind, counted from [start]: negative is before it. An all-day

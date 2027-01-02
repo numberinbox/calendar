@@ -22,6 +22,22 @@
   "changeReminder": {"alerts": {"reminder": {"@type": "Alert", "action": "display",
     "trigger": {"@type": "OffsetTrigger", "offset": "-PT1H", "relativeTo": "start"}}}},
   "removeReminder": {"alerts": null},
+  "addEventWithGuests": {
+    "organizerCalendarAddress": "mailto:+12125550132@numberinbox.test",
+    "participants": {"me": {"@type": "Participant", "calendarAddress": "mailto:+12125550132@numberinbox.test",
+      "roles": {"owner": true, "attendee": true}, "participationStatus": "accepted"},
+    "g12125550133": {"@type": "Participant", "calendarAddress": "mailto:+12125550133@numberinbox.test",
+      "roles": {"attendee": true}, "participationStatus": "needs-action", "expectReply": true}},
+    "@type": "Event", "title": "title",
+    "start": "2030-01-01T10:00:00", "timeZone": "Etc/UTC", "duration": "PT1H"
+  },
+  "addFirstGuests": {"organizerCalendarAddress": "mailto:+12125550132@numberinbox.test",
+    "participants": {"me": {"@type": "Participant", "calendarAddress": "mailto:+12125550132@numberinbox.test",
+      "roles": {"owner": true, "attendee": true}, "participationStatus": "accepted"},
+    "g12125550133": {"@type": "Participant", "calendarAddress": "mailto:+12125550133@numberinbox.test",
+      "roles": {"attendee": true}, "participationStatus": "needs-action", "expectReply": true}}},
+  "changeGuests": {"participants/g12125550133": null, "participants/g12125550134": {"@type": "Participant", "calendarAddress": "mailto:+12125550134@numberinbox.test",
+      "roles": {"attendee": true}, "participationStatus": "needs-action", "expectReply": true}},
   "taskProperties": [
     "@type", "id", "title", "description", "due", "timeZone", "showWithoutTime", "progress", "alerts", "links"
   ],

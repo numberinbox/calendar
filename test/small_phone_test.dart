@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:numberinbox_calendar/numberinbox_calendar.dart';
 
+import 'fake_phone_book.dart';
 import 'fake_store.dart';
 
 void main() {
@@ -27,6 +28,13 @@ void main() {
         theme: ThemeData(),
         visible: true,
         now: () => today,
+        phoneBook: FakePhoneBook()
+          ..saved = const [
+            Contact(
+              name: 'Alexandria Featherstonehaugh-Worthington',
+              number: '+44 7400 123456',
+            ),
+          ],
       ),
     );
     await tester.pumpAndSettle();
@@ -56,6 +64,84 @@ void main() {
     final name = tester.getRect(find.text('New event'));
     expect(name.top, greaterThanOrEqualTo(button.top));
     expect(name.bottom, lessThanOrEqualTo(button.bottom));
+  });
+
+  testWidgets('with the largest text, guests can be chosen and seen', (
+    tester,
+  ) async {
+    server.entries.add(
+      entry(
+        'Review',
+        DateTime(2027, 1, 5, 10).toUtc(),
+        DateTime(2027, 1, 5, 11).toUtc(),
+        guests: const [
+          Guest('+447400123456', answer: 'needs-action'),
+          Guest('+12125550188', answer: 'accepted'),
+        ],
+      ),
+    );
+    await pump(tester, textScale: 3.1);
+    const name = 'Alexandria Featherstonehaugh-Worthington';
+
+    // An overflow anywhere fails the test by itself.
+    Future<void> show(Finder finder) async {
+      // The page's own list, not a text box inside it.
+      final page = find
+          .descendant(
+            of: find.byType(ListView).last,
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      for (var i = 0; i < 40 && finder.evaluate().isEmpty; i++) {
+        await tester.drag(page, const Offset(0, -150));
+        await tester.pumpAndSettle();
+      }
+      expect(finder, findsOneWidget);
+      // Built is not yet on screen.
+      await tester.ensureVisible(finder);
+      await tester.pumpAndSettle();
+    }
+
+    await tester.tap(find.text('Review'));
+    await tester.pumpAndSettle();
+    await show(find.text(name));
+    await show(find.text('+12125550188'));
+    // A number broken across lines reads as two.
+    expect(lines(tester, '+12125550188'), 1);
+
+    await tester.tap(find.byTooltip('Edit'));
+    await tester.pumpAndSettle();
+    await show(find.text('Add guests'));
+    await tester.tap(find.text('Add guests'));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Name or number'),
+      '+12125550177',
+    );
+    await tester.pumpAndSettle();
+    // The number offered is in one piece too.
+    final offered = tester.renderObject<RenderParagraph>(
+      find.descendant(
+        of: find.byType(ListTile),
+        matching: find.textContaining('5550177'),
+      ),
+    );
+    expect(
+      offered
+          .getBoxesForSelection(
+            TextSelection(
+              baseOffset: 0,
+              extentOffset: offered.text.toPlainText().length,
+            ),
+          )
+          .map((box) => box.top)
+          .toSet(),
+      hasLength(1),
+    );
+    await tester.tap(find.byIcon(Icons.dialpad));
+    await tester.pumpAndSettle();
+    await show(find.text('+12125550177'));
+    expect(lines(tester, '+12125550177'), 1);
   });
 
   testWidgets('the form tells the time as the phone does', (tester) async {

@@ -9,6 +9,7 @@ import 'fake_jmap.dart';
 /// mail server.
 void main() {
   test('the app sends what the backend is checked with', () async {
+    Map<String, Object?>? held;
     final server = FakeJmap({
       'Calendar/get': (_) => {
         'list': [
@@ -17,7 +18,10 @@ void main() {
         ],
       },
       'CalendarEvent/query': (_) => {'ids': []},
-      'CalendarEvent/get': (_) => {'list': []},
+      // A change of guests reads the event first.
+      'CalendarEvent/get': (_) => {
+        'list': [?held],
+      },
       'CalendarEvent/set': (_) => <String, Object?>{},
     });
     final store = server.store;
@@ -37,6 +41,18 @@ void main() {
     final eventProperties = server.sent['properties'];
     await store.tasks();
     final taskProperties = server.sent['properties'];
+
+    Future<Object?> addedWithGuests() => created(
+      () => store.add(
+        title: 'title',
+        start: DateTime.utc(2030, 1, 1, 10),
+        end: DateTime.utc(2030, 1, 1, 11),
+        allDay: false,
+        notes: '',
+        reminder: null,
+        guests: ['+12125550133'],
+      ),
+    );
 
     final sent = {
       'eventProperties': eventProperties,
@@ -89,6 +105,31 @@ void main() {
       'removeReminder': await patch(
         () => store.update('e', reminder: (offset: null)),
       ),
+      'addEventWithGuests': await addedWithGuests(),
+      'addFirstGuests': await () {
+        held = {'id': 'e'};
+        return patch(
+          () =>
+              store.update('e', guests: (added: ['+12125550133'], removed: [])),
+        );
+      }(),
+      'changeGuests': await () {
+        held = {
+          'id': 'e',
+          'participants': {
+            'me': {'calendarAddress': 'mailto:$me'},
+            'g12125550133': {
+              'calendarAddress': 'mailto:+12125550133@numberinbox.test',
+            },
+          },
+        };
+        return patch(
+          () => store.update(
+            'e',
+            guests: (added: ['+12125550134'], removed: ['+12125550133']),
+          ),
+        );
+      }(),
       'taskProperties': taskProperties,
       'addTask': await created(
         () => store.addTask(

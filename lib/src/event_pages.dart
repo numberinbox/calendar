@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:numberinbox_calendar/src/calendar_event.dart';
 import 'package:numberinbox_calendar/src/calendar_store.dart';
+import 'package:numberinbox_calendar/src/guest_picker.dart';
+import 'package:numberinbox_calendar/src/phone_book.dart';
 import 'package:numberinbox_calendar/src/reminder.dart';
 
 class EventDetailsPage extends StatefulWidget {
@@ -9,8 +11,10 @@ class EventDetailsPage extends StatefulWidget {
     required this.event,
     required this.store,
     required this.onChanged,
+    this.phoneBook,
   });
 
+  final PhoneBook? phoneBook;
   final AppEvent event;
   final CalendarStore store;
 
@@ -27,7 +31,27 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
   bool _busy = false;
   String? _problem;
 
+  Map<String, String> _names = const {};
+
   CalendarEntry get _entry => widget.event.entry;
+
+  @override
+  void initState() {
+    super.initState();
+    final book = widget.phoneBook;
+    if (book != null && _entry.guests.isNotEmpty) {
+      book.names().then((names) {
+        if (mounted) setState(() => _names = names);
+      });
+    }
+  }
+
+  static String _answerOf(Guest guest) => switch (guest.answer) {
+    'accepted' => 'Yes',
+    'tentative' => 'Maybe',
+    'declined' => 'No',
+    _ => 'No answer yet',
+  };
 
   Future<void> _edit() async {
     final entry = _entry;
@@ -36,6 +60,7 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
         builder: (_) => EventFormPage(
           now: entry.start.toLocal(),
           entry: entry,
+          phoneBook: widget.phoneBook,
           save:
               ({
                 required title,
@@ -44,6 +69,7 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
                 required allDay,
                 required notes,
                 required reminder,
+                required guests,
               }) async {
                 final renamed = title != entry.title.trim() ? title : null;
                 final renoted = notes != entry.notes.trim() ? notes : null;
@@ -54,10 +80,17 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
                 final reminded = reminder != entry.reminder
                     ? (offset: reminder)
                     : null;
+                final before = [for (final guest in entry.guests) guest.number];
+                final added = [...guests.where((g) => !before.contains(g))];
+                final removed = [...before.where((g) => !guests.contains(g))];
+                final invited = added.isEmpty && removed.isEmpty
+                    ? null
+                    : (added: added, removed: removed);
                 if (renamed == null &&
                     renoted == null &&
                     times == null &&
-                    reminded == null) {
+                    reminded == null &&
+                    invited == null) {
                   return;
                 }
                 await widget.store.update(
@@ -66,6 +99,7 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
                   notes: renoted,
                   times: times,
                   reminder: reminded,
+                  guests: invited,
                 );
                 widget.onChanged();
               },
@@ -238,6 +272,16 @@ class _EventDetailsPageState extends State<EventDetailsPage> {
             const SizedBox(height: 16),
             Text(entry.notes),
           ],
+          if (entry.guests.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text('Guests', style: Theme.of(context).textTheme.titleSmall),
+            for (final guest in entry.guests)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                title: _GuestName(guest.number, _names),
+                subtitle: Text(_answerOf(guest)),
+              ),
+          ],
           if (!entry.mine) ...[
             const SizedBox(height: 24),
             if (_answer != null && !entry.cancelled) ...[
@@ -304,7 +348,11 @@ class EventFormPage extends StatefulWidget {
     required this.save,
     required this.now,
     this.entry,
+    this.phoneBook,
   });
+
+  /// Without it there are no guests to choose.
+  final PhoneBook? phoneBook;
 
   /// The event being changed; null for a new one.
   final CalendarEntry? entry;
@@ -316,6 +364,7 @@ class EventFormPage extends StatefulWidget {
     required bool allDay,
     required String notes,
     required Duration? reminder,
+    required List<String> guests,
   })
   save;
   final DateTime now;
@@ -333,6 +382,30 @@ class _EventFormPageState extends State<EventFormPage> {
   bool _saving = false;
   String? _problem;
 
+  /// Invited, by number.
+  late final _guests = [for (final guest in _invited) guest.number];
+  Map<String, String> _names = const {};
+
+  List<Guest> get _invited => widget.entry?.guests ?? const [];
+
+  Future<void> _addGuest() async {
+    final number = await Navigator.of(context).push(
+      MaterialPageRoute<String>(
+        builder: (_) => GuestPicker(phoneBook: widget.phoneBook!),
+      ),
+    );
+    if (number == null || !mounted) return;
+    setState(() {
+      if (!_guests.contains(number)) _guests.add(number);
+    });
+    await _loadNames();
+  }
+
+  Future<void> _loadNames() async {
+    final names = await widget.phoneBook!.names();
+    if (mounted) setState(() => _names = names);
+  }
+
   // Kept apart, so turning All day off and on loses neither.
   late Duration? _timedReminder = switch (widget.entry) {
     final entry? when !entry.allDay => entry.reminder,
@@ -346,6 +419,7 @@ class _EventFormPageState extends State<EventFormPage> {
   @override
   void initState() {
     super.initState();
+    if (_guests.isNotEmpty && widget.phoneBook != null) _loadNames();
     final entry = widget.entry;
     if (entry == null) {
       final now = widget.now;
@@ -434,6 +508,7 @@ class _EventFormPageState extends State<EventFormPage> {
         allDay: _allDay,
         notes: _notes.text.trim(),
         reminder: _allDay ? _dayReminder : _timedReminder,
+        guests: _guests,
       );
       if (mounted) Navigator.of(context).pop(true);
     } on CalendarFailure catch (error) {
@@ -513,10 +588,32 @@ class _EventFormPageState extends State<EventFormPage> {
           _when('Start', _start, _setStart),
           _when('End', _end, _setEnd),
         ],
+        if (widget.phoneBook != null) ...[
+          const SizedBox(height: 8),
+          Text('Guests', style: Theme.of(context).textTheme.titleSmall),
+          for (final number in _guests)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: _GuestName(number, _names),
+              trailing: IconButton(
+                tooltip: 'Remove ${_names[number] ?? number}',
+                onPressed: () => setState(() => _guests.remove(number)),
+                icon: const Icon(Icons.close),
+              ),
+            ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: _addGuest,
+              icon: const Icon(Icons.person_add_outlined),
+              label: const Text('Add guests'),
+            ),
+          ),
+        ],
         if (widget.entry?.hasGuests ?? false)
           const Padding(
             padding: EdgeInsets.only(bottom: 16),
-            child: Text('Guests will get the change by email.'),
+            child: Text('Guests will be told of the change.'),
           ),
         Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -545,6 +642,23 @@ class _EventFormPageState extends State<EventFormPage> {
       ],
     ),
   );
+}
+
+/// A guest by contact name, or by a number kept in one piece.
+class _GuestName extends StatelessWidget {
+  const _GuestName(this.number, this.names);
+
+  final String number;
+  final Map<String, String> names;
+
+  @override
+  Widget build(BuildContext context) => switch (names[number]) {
+    final name? => Text(name),
+    null => Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: WholeWord(number),
+    ),
+  };
 }
 
 /// A word for a narrow button: smaller rather than broken in two.

@@ -3,6 +3,7 @@ import 'package:kalender/kalender.dart';
 import 'package:numberinbox_calendar/src/calendar_brand.dart';
 import 'package:numberinbox_calendar/src/calendar_event.dart';
 import 'package:numberinbox_calendar/src/event_pages.dart';
+import 'package:numberinbox_calendar/src/phone_book.dart';
 import 'package:numberinbox_calendar/src/calendar_store.dart';
 import 'package:numberinbox_calendar/src/create_button.dart';
 import 'package:numberinbox_calendar/src/calendar_task.dart';
@@ -24,7 +25,11 @@ class CalendarApp extends StatelessWidget {
     this.newTask,
     this.onDraftClosed,
     this.openLink,
+    this.phoneBook,
   });
+
+  /// Who can be invited; without it, events have no guests to choose.
+  final PhoneBook? phoneBook;
 
   /// A task to fill in, from an email or a chat message; cleared once taken.
   final ValueNotifier<TaskDraft?>? newTask;
@@ -62,6 +67,7 @@ class CalendarApp extends StatelessWidget {
       newTask: newTask,
       onDraftClosed: onDraftClosed,
       openLink: openLink,
+      phoneBook: phoneBook,
     ),
   );
 }
@@ -76,8 +82,10 @@ class _CalendarPage extends StatefulWidget {
     required this.newTask,
     required this.onDraftClosed,
     required this.openLink,
+    required this.phoneBook,
   });
 
+  final PhoneBook? phoneBook;
   final ValueNotifier<TaskDraft?>? newTask;
   final VoidCallback? onDraftClosed;
   final Future<bool> Function(String link)? openLink;
@@ -265,6 +273,7 @@ class _CalendarPageState extends State<_CalendarPage> {
         builder: (_) => EventDetailsPage(
           event: shown,
           store: widget.store,
+          phoneBook: widget.phoneBook,
           onChanged: () {
             _remind();
             if (mounted) _load();
@@ -322,8 +331,11 @@ class _CalendarPageState extends State<_CalendarPage> {
   Future<void> _add() async {
     final added = await Navigator.of(context).push(
       MaterialPageRoute<bool>(
-        builder: (_) =>
-            EventFormPage(now: widget.now(), save: widget.store.add),
+        builder: (_) => EventFormPage(
+          now: widget.now(),
+          save: widget.store.add,
+          phoneBook: widget.phoneBook,
+        ),
       ),
     );
     if (added != true) return;
