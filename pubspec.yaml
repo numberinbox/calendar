@@ -7,6 +7,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_svg: ^2.0.4
   # The versions the mail and chat forks use.
   flutter_local_notifications: 17.2.2
   timezone: ^0.11.0
@@ -16,6 +17,9 @@ dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: any
+flutter:
+  assets:
+    - assets/compose.svg
 dependency_overrides:
   # kalender needs 0.11; notifications 17.2.2 asks for 0.9. The host app overrides it the same way.
   timezone: ^0.11.0

@@ -1,6 +1,7 @@
 import 'dart:ffi' hide Size;
 
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:numberinbox_calendar/numberinbox_calendar.dart';
 import 'package:numberinbox_calendar/src/calendar_event.dart';
@@ -167,6 +168,125 @@ void main() {
       const Color(0xFFA4570A),
     );
     expect(find.text('Save'), findsOneWidget);
+  });
+
+  testWidgets('the create button says what it starts, beside the pencil', (
+    tester,
+  ) async {
+    await pump(tester);
+    final button = find.byType(FloatingActionButton);
+    Finder inButton(Finder finder) =>
+        find.descendant(of: button, matching: finder);
+
+    Future<void> expectPencil(String label) async {
+      expect(inButton(find.text(label)), findsOneWidget);
+      // A pill, as Mail's is: round when the pencil is alone.
+      expect(
+        tester
+            .widget<RawMaterialButton>(inButton(find.byType(RawMaterialButton)))
+            .shape,
+        const StadiumBorder(),
+      );
+      // The type of Mail's Compose.
+      final style = DefaultTextStyle.of(
+        tester.element(inButton(find.text(label))),
+      ).style;
+      expect((style.fontSize, style.fontWeight), (16, FontWeight.w500));
+      final picture = tester.widget<SvgPicture>(
+        inButton(find.byType(SvgPicture)),
+      );
+      final loader = picture.bytesLoader as SvgAssetLoader;
+      expect(
+        (loader.packageName, loader.assetName),
+        ('numberinbox_calendar', 'assets/compose.svg'),
+      );
+      // The icon is really there to load.
+      await tester.runAsync(() => loader.loadBytes(tester.element(button)));
+    }
+
+    await expectPencil('New event');
+    await tester.tap(find.text('Tasks'));
+    await tester.pumpAndSettle();
+    await expectPencil('New task');
+  });
+
+  group('scrolling leaves only the pencil, to show more of', () {
+    Finder label(String text) => find.descendant(
+      of: find.byType(FloatingActionButton),
+      matching: find.text(text),
+    );
+
+    Future<void> scroll(WidgetTester tester, Finder from, double by) async {
+      await tester.drag(from, Offset(0, by));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('the upcoming events', (tester) async {
+      for (var day = 5; day < 35; day++) {
+        server.entries.add(
+          entry(
+            'Call $day',
+            DateTime(2027, 1, day, 12).toUtc(),
+            DateTime(2027, 1, day, 13).toUtc(),
+          ),
+        );
+      }
+      await pump(tester);
+      expect(label('New event'), findsOneWidget);
+
+      await scroll(tester, find.text('Call 7'), -300);
+      expect(label('New event'), findsNothing);
+      // Still named for a long press and a screen reader.
+      expect(find.byTooltip('New event'), findsOneWidget);
+      expect(
+        tester.getSize(find.byType(FloatingActionButton)),
+        const Size(60, 60),
+      );
+
+      await scroll(tester, find.textContaining('Call').first, 2000);
+      expect(label('New event'), findsOneWidget);
+    });
+
+    testWidgets('the tasks, and the name is back on another section', (
+      tester,
+    ) async {
+      for (var i = 0; i < 30; i++) {
+        server.taskList.add(
+          CalendarTask(
+            id: '$i',
+            title: 'Task $i',
+            notes: '',
+            due: null,
+            done: false,
+          ),
+        );
+      }
+      await pump(tester);
+      await tester.tap(find.text('Tasks'));
+      await tester.pumpAndSettle();
+
+      await scroll(tester, find.byType(ListView), -300);
+      expect(label('New task'), findsNothing);
+      await scroll(tester, find.byType(ListView), 2000);
+      expect(label('New task'), findsOneWidget);
+
+      await scroll(tester, find.byType(ListView), -300);
+      await tester.tap(find.text('Calendar'));
+      await tester.pumpAndSettle();
+      expect(label('New event'), findsOneWidget);
+    });
+
+    testWidgets('the month, which never scrolls', (tester) async {
+      await pump(tester);
+      await tester.tap(find.text('Month'));
+      await tester.pumpAndSettle();
+      expect(label('New event'), findsNothing);
+      expect(find.byTooltip('New event'), findsOneWidget);
+
+      await tester.tap(find.text('Upcoming'));
+      await tester.pumpAndSettle();
+      expect(label('New event'), findsOneWidget);
+    });
   });
 
   testWidgets('an empty calendar says so', (tester) async {

@@ -43,6 +43,21 @@ void main() {
         .length;
   }
 
+  testWidgets('with the largest text, the button and its name fit', (
+    tester,
+  ) async {
+    await pump(tester, textScale: 3.1);
+
+    final button = tester.getRect(find.byType(FloatingActionButton));
+    expect(button.left, greaterThanOrEqualTo(16));
+    expect(button.right, 375 - 16);
+    expect(button.height, closeTo(60, 0.01));
+    expect(lines(tester, 'New event'), 1);
+    final name = tester.getRect(find.text('New event'));
+    expect(name.top, greaterThanOrEqualTo(button.top));
+    expect(name.bottom, lessThanOrEqualTo(button.bottom));
+  });
+
   testWidgets('the form tells the time as the phone does', (tester) async {
     tester.platformDispatcher.alwaysUse24HourFormatTestValue = true;
     await pump(tester);

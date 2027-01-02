@@ -66,6 +66,9 @@ abstract final class NumberInboxCalendarBrand {
         surfaceTint: accent,
       ),
       hoverColor: accent.withValues(alpha: 0.08),
+      floatingActionButtonTheme: base.floatingActionButtonTheme.copyWith(
+        extendedSizeConstraints: const BoxConstraints.tightFor(height: 60),
+      ),
       inputDecorationTheme: base.inputDecorationTheme.copyWith(
         focusedBorder: inputBorder.copyWith(
           borderSide: inputBorder.borderSide.copyWith(color: accent, width: 2),

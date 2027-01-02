@@ -4,6 +4,7 @@ import 'package:numberinbox_calendar/src/calendar_brand.dart';
 import 'package:numberinbox_calendar/src/calendar_event.dart';
 import 'package:numberinbox_calendar/src/event_pages.dart';
 import 'package:numberinbox_calendar/src/calendar_store.dart';
+import 'package:numberinbox_calendar/src/create_button.dart';
 import 'package:numberinbox_calendar/src/calendar_task.dart';
 import 'package:numberinbox_calendar/src/task_views.dart';
 import 'package:numberinbox_calendar/src/reminder_keeper.dart';
@@ -131,6 +132,9 @@ class _CalendarPageState extends State<_CalendarPage> {
   bool _empty = false;
   int _latest = 0;
 
+  /// Whether the create button is down to its pencil, as Mail's is.
+  bool _scrolled = false;
+
   @override
   void initState() {
     super.initState();
@@ -244,6 +248,7 @@ class _CalendarPageState extends State<_CalendarPage> {
     setState(() {
       _mode = mode;
       _section = _Section.calendar;
+      _scrolled = false;
     });
     _controller.viewConfiguration = mode == _Mode.month ? _month : _upcoming;
     _load();
@@ -327,6 +332,20 @@ class _CalendarPageState extends State<_CalendarPage> {
   }
 
   void _remind() => widget.reminders?.refresh(widget.store, ask: true);
+
+  /// Down past the top gives the list more room; back at the top, the button
+  /// says what it does again.
+  bool _onScroll(ScrollUpdateNotification scroll) {
+    final metrics = scroll.metrics;
+    final moved = scroll.scrollDelta ?? 0;
+    if (metrics.axis != Axis.vertical || moved == 0) return false;
+    final down = moved > 0;
+    final atTop = metrics.extentBefore <= 10;
+    if ((down ? !atTop : atTop) && down != _scrolled) {
+      setState(() => _scrolled = down);
+    }
+    return false;
+  }
 
   Widget _tile(BuildContext context, KalenderEvent event, {bool time = false}) {
     final colors = Theme.of(context).colorScheme;
@@ -425,7 +444,10 @@ class _CalendarPageState extends State<_CalendarPage> {
         ],
         selected: {_section},
         onSelectionChanged: (selected) {
-          setState(() => _section = selected.single);
+          setState(() {
+            _section = selected.single;
+            _scrolled = false;
+          });
           _load();
         },
       ),
@@ -437,22 +459,17 @@ class _CalendarPageState extends State<_CalendarPage> {
         ),
       ),
     ),
-    floatingActionButton: FloatingActionButton(
-      tooltip: _section == _Section.tasks ? 'New task' : 'New event',
+    floatingActionButton: CreateButton(
+      label: _section == _Section.tasks ? 'New task' : 'New event',
       onPressed: _section == _Section.tasks ? () => _editTask() : _add,
-      backgroundColor: Colors.transparent,
-      foregroundColor: Colors.white,
-      clipBehavior: Clip.antiAlias,
-      child: Ink(
-        width: 56,
-        height: 56,
-        decoration: const BoxDecoration(
-          gradient: NumberInboxCalendarBrand.newEventGradient,
-        ),
-        child: const Center(child: Icon(Icons.add)),
-      ),
+      // A month does not scroll: its days get the room.
+      extended:
+          !_scrolled && (_section == _Section.tasks || _mode == _Mode.upcoming),
     ),
-    body: _section == _Section.tasks ? _taskBody() : _calendarBody(),
+    body: NotificationListener<ScrollUpdateNotification>(
+      onNotification: _onScroll,
+      child: _section == _Section.tasks ? _taskBody() : _calendarBody(),
+    ),
   );
 
   Widget _failure(String message) => Padding(
